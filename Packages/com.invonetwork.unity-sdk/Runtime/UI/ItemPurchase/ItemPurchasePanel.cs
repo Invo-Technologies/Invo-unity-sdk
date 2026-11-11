@@ -24,7 +24,7 @@ namespace InvoSDK.UI
         [Tooltip("Shown when the catalog asset is missing or contains no items.")]
         [SerializeField] private TMP_Text emptyStateText;
 
-        private const string CatalogResourceName = "InvoSDKItemCatalog";
+        private const string CatalogResourceName = InvoSDKItemCatalog.ResourceName;
 
         // Never null. PopulateGrid used to iterate the field straight after a failed load,
         // which threw a NullReferenceException on every project without the catalog asset.
@@ -42,7 +42,7 @@ namespace InvoSDK.UI
             catalogItems.Clear();
             emptyStateMessage = null;
 
-            var catalog = Resources.Load<InvoSDKItemCatalog>(CatalogResourceName);
+            var catalog = InvoSDKItemCatalog.Load();
             if (catalog == null)
             {
                 emptyStateMessage = "The item catalog is unavailable right now.";

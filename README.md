@@ -128,7 +128,7 @@ The same screens on 2021.3 and 2022.3 are in `Docs/screenshots/2021.3/` and `Doc
 https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2
 ```
 
-On Unity 2021.3 or 2022.3, accept the dialog that offers to add TextMeshPro if it appears.
+On Unity 2021.3 or 2022.3, if a dialog says TextMeshPro is missing, choose **Open Package Manager** and install it from there.
 
 **3. Configure.** Open **Tools > Invo SDK > Settings**. On the **Sandbox** tab, enter the sandbox Game ID and paste each storefront's sandbox key. Click **Test connection**. Add a test player (email, phone in `+` international format, name).
 
@@ -209,6 +209,10 @@ Or add it to `Packages/manifest.json`:
 
 The `#v3.1.2` suffix pins the release. Change it to upgrade.
 
+### From the Unity Asset Store
+
+Import **Invo SDK** from **Window > Package Manager > My Assets**. The Asset Store version is the same code in the store's standard layout: plain assets under `Assets/InvoSDK` instead of a package under `Packages/`, with the demo in `Assets/InvoSDK/Demo` and no EditMode tests. Its own `README.md` and `Documentation/Guide.md` describe that layout. Use one install or the other, never both in one project.
+
 ### From a .unitypackage
 
 Download `InvoSDK-3.1.2.unitypackage` from the [GitHub release](https://github.com/Invo-Technologies/Invo-unity-sdk/releases) and import it. It contains the same package; Unity places it under `Packages/` as an embedded package.
@@ -227,7 +231,7 @@ Download `InvoSDK-3.1.2.unitypackage` from the [GitHub release](https://github.c
 
 ### TextMeshPro on 2021.3 and 2022.3
 
-On these versions TextMeshPro is a separate package, and a UPM dependency cannot depend on the editor version. New projects from the Unity Hub 3D templates already include it. If yours does not, the SDK shows a dialog on first load: **Add TextMeshPro** adds `com.unity.textmeshpro` for you. Then import **Window > TextMeshPro > Import TMP Essential Resources** if Unity asks. In batch mode the SDK logs an error instead of showing the dialog.
+On these versions TextMeshPro is a separate package, and a UPM dependency cannot depend on the editor version. New projects from the Unity Hub 3D templates already include it. If yours does not, the SDK shows a dialog on first load: **Open Package Manager** opens the Package Manager on `com.unity.textmeshpro`, and you install it from there. The SDK never adds or removes packages itself. Then import **Window > TextMeshPro > Import TMP Essential Resources** if Unity asks. In batch mode the SDK logs an error instead of showing the dialog.
 
 ### Input (EventSystem)
 
@@ -718,7 +722,7 @@ Returns real-money `GameItem`s for hosted checkout. Notes:
 
 - It returns **all active items across all games**, not just yours. Filter on `game_id`.
 - `discount_percentage` is a nullable **int** (0 to 100). `metadata` is arbitrary JSON; values are not all strings.
-- The Store's Top up page shows these packs. The Items page's in-game-currency items come from a **local** `InvoSDKItemCatalog` asset (`Resources/InvoSDKItemCatalog`, edited in **Tools > Invo SDK > Item Catalog**), not from this call. The two do not interoperate and no mapper is provided: their prices are in different units, so a naive mapper would misprice silently. `InvoSDKItem.priceUSD` is misnamed; it holds a game-currency amount.
+- The Store's Top up page shows these packs. The Items page's in-game-currency items come from a **local** `InvoSDKItemCatalog` asset (`Resources/InvoSDKItemCatalog`, edited in **Tools > Invo SDK > Item Catalog**), not from this call. Until the project has that asset, the Demo's sample catalog (`InvoDemoItemCatalog`) is used when the Demo is in the project. The two do not interoperate and no mapper is provided: their prices are in different units, so a naive mapper would misprice silently. `InvoSDKItem.priceUSD` is misnamed; it holds a game-currency amount.
 
 ### Item purchase
 

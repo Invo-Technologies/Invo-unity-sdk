@@ -9,7 +9,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [3.1.2] — Unreleased
 
-Editor and error-message improvements for the new key prefixes. No change to API traffic.
+Editor and error-message improvements for the new key prefixes, and the Asset Store layout. No change
+to API traffic.
 
 ### Added
 
@@ -19,12 +20,24 @@ Editor and error-message improvements for the new key prefixes. No change to API
   Settings window's **Test** button shows the same message.
 - **Live keys are flagged in sandbox slots.** A key starting with `ivsdk_live_` shows **Live key**
   and a warning that production keys belong on your game server only.
+- **Asset Store layout.** `Tools/AssetStore/stage.py` lays the SDK out as plain assets under
+  `Assets/InvoSDK` (no `package.json`, the demo in `Demo/`, no tests), which is the format the Asset
+  Store accepts. The git URL install is unchanged.
+- `InvoSDKItemCatalog.Load()` returns the project's catalog, or the Demo's sample catalog when the
+  project has none.
 
 ### Changed
 
 - Key tooltips and docs say new sandbox keys start with `ivsdk_test_`. Older `ivsdk_` keys keep
   working and still pass the format check.
 - The sandbox console link is now `https://console.invo.network/test`. The old address redirects.
+- **The SDK no longer installs TextMeshPro itself.** On 2021.3 and 2022.3 the missing-TextMeshPro
+  dialog now opens the Package Manager on `com.unity.textmeshpro` and you install it there.
+- **The Demo's sample catalog is now `InvoDemoItemCatalog`**, so it never shadows the project's own
+  `InvoSDKItemCatalog`. **Tools > Invo SDK > Item Catalog** creates the project's catalog in
+  `Assets/InvoSDK/Resources`, starting from the sample items when the Demo is present. A Demo sample
+  imported from 3.1.1 keeps working as it is.
+- The Demo's scripts (`InvoCaptureDriver`, `InvoSandboxSmoke`) are in the `InvoSDK.Samples` namespace.
 
 ---
 
