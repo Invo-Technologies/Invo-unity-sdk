@@ -114,7 +114,7 @@ namespace InvoSDK
             config = Resources.Load<InvoSDKConfig>("InvoSDKConfig");
             if (config == null)
             {
-                Debug.LogError("[InvoSDK] Config not found! Please run Setup Wizard.");
+                Debug.LogError("[InvoSDK] Config not found. Open Tools > Invo SDK > Setup Wizard to create it.");
                 return;
             }
 

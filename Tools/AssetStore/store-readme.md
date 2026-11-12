@@ -26,13 +26,14 @@ Everything the SDK installs is under `Assets/InvoSDK`:
 ## Install
 
 Import the package from the Asset Store (**Window > Package Manager > My Assets > Invo SDK**).
-Unity installs the two packages the SDK depends on with it: `com.unity.nuget.newtonsoft-json` and
-`com.unity.ugui`.
+Unity installs the packages the SDK depends on with it: `com.unity.nuget.newtonsoft-json`,
+`com.unity.ugui` and TextMeshPro.
 
-**TextMeshPro on 2022.3.** There it is the separate `com.unity.textmeshpro` package. New projects
-from the Unity Hub templates include it. If yours does not, the SDK tells you on first load and
-offers to open the Package Manager so you can install it. Import
-**Window > TextMeshPro > Import TMP Essential Resources** if Unity asks.
+**TextMeshPro.** On 2022.3 it is the separate `com.unity.textmeshpro` package, which Unity adds
+during the import. On Unity 6 it is part of `com.unity.ugui`. Import
+**Window > TextMeshPro > Import TMP Essential Resources** if Unity asks. If TextMeshPro is ever
+removed from the project, the SDK tells you and offers to open the Package Manager so you can
+install it again.
 
 **Input.** The prefabs contain no EventSystem, so they work with either input backend. Add one
 EventSystem whose module matches **Project Settings > Player > Active Input Handling**:
