@@ -8,9 +8,11 @@ This script copies Packages/com.invonetwork.unity-sdk into <project>/Assets/Invo
   Runtime/, Editor/, Plugins/      as they are, with their .meta files (GUIDs unchanged)
   Samples~/Demo                    -> Demo/
   package.json, Tests/             left out
+  LICENSE.md                       left out: the store copy is under the Asset Store EULA
   README.md                        Tools/AssetStore/store-readme.md
-  Documentation/Guide.md           the repository README
-  CHANGELOG.md                     the repository changelog
+  Third-Party Notices.txt          Tools/AssetStore/third-party-notices.txt (guideline 1.2.a)
+  Documentation/Guide.md           the repository README, without its license section
+  CHANGELOG.md                     the repository changelog, without the MIT LICENSE entry
 
 Assets/InvoSDK/Resources (the developer's own settings and catalog) is never touched.
 
@@ -25,7 +27,13 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "Packages" / "com.invonetwork.unity-sdk"
 ROOT_NAME = "InvoSDK"
 KEEP = {"Resources", "Resources.meta"}          # the developer's own files
-SKIP = {"package.json", "Tests", "Samples~"}    # not part of the store layout
+SKIP = {"package.json", "Tests", "Samples~",   # not part of the store layout
+        "LICENSE.md", "Third-Party Notices.md"}
+# Unity declines a package that carries its own license for the publisher's files: the store copy
+# is under the Asset Store EULA (guideline 1.2.c). Third-party components are listed in
+# "Third-Party Notices.txt" (guideline 1.2.a); the Inter font keeps its OFL.txt.
+FORBIDDEN = ["released under the [mit license]", "released under the mit license", "license-mit",
+             "(license)", "`license.md`", "mit `license`", "license.md"]
 MAX_PATH = 150                                  # guideline 2.1.e, measured from "Assets/"
 
 FOLDER_META = """fileFormatVersion: 2
@@ -51,6 +59,15 @@ GUIDE_NOTE = """> **Asset Store install.** This is the full guide from the SDK's
 > not included. Everything else applies as written.
 
 """
+
+
+def without(text, block, what):
+    """Removes one exact block from a copied document, or stops if the source changed."""
+    nl = "\r\n" if "\r\n" in text else "\n"
+    block = block.replace("\n", nl)
+    if text.count(block) != 1:
+        raise SystemExit(f"stage.py: could not find the {what} to remove; update stage.py")
+    return text.replace(block, "")
 
 
 def guid_for(relative):
@@ -93,11 +110,22 @@ def main():
     docs.mkdir()
     write_meta(docs, FOLDER_META, "Documentation")
     guide = (REPO / "README.md").read_text(encoding="utf-8")
+    guide = without(guide, '  <a href="#license"><img src="https://img.shields.io/badge/license-MIT-orange.svg" alt="License"></a>\n',
+                    "license badge")
+    guide = without(guide, "- [License](#license)\n", "license contents entry")
+    guide = without(guide, "## License\n\nReleased under the [MIT License](LICENSE). Copyright (c) 2026 Invo Technologies.\n\n---\n\n",
+                    "license section")
     (docs / "Guide.md").write_text(GUIDE_NOTE + guide, encoding="utf-8", newline="")
     write_meta(docs / "Guide.md", TEXT_META, "Documentation/Guide.md")
 
-    shutil.copy2(REPO / "CHANGELOG.md", dest / "CHANGELOG.md")
+    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+    changelog = without(changelog, "- MIT `LICENSE` (repository root and package).\n", "MIT LICENSE changelog entry")
+    changelog = changelog.replace("`Third-Party Notices.md`", "`Third-Party Notices.txt`")
+    (dest / "CHANGELOG.md").write_text(changelog, encoding="utf-8", newline="")
     write_meta(dest / "CHANGELOG.md", TEXT_META, "CHANGELOG.md")
+
+    shutil.copy2(REPO / "Tools" / "AssetStore" / "third-party-notices.txt", dest / "Third-Party Notices.txt")
+    write_meta(dest / "Third-Party Notices.txt", TEXT_META, "Third-Party Notices.txt")
 
     if not (assets / (ROOT_NAME + ".meta")).exists():
         write_meta(dest, FOLDER_META, "")
@@ -123,8 +151,17 @@ def check(assets, dest):
             continue
         if not path.with_name(path.name + ".meta").exists():
             problems.append(f"asset without a .meta: {relative}")
+        if path.is_file() and path.name.lower().startswith(("license", "licence", "copying")):
+            problems.append(f"license file for the SDK's own code: {relative}")
+        if path.is_file() and path.suffix in (".md", ".txt", ".cs") and path.name != "OFL.txt":
+            text = path.read_text(encoding="utf-8", errors="replace").lower()
+            for phrase in FORBIDDEN:
+                if phrase in text:
+                    problems.append(f"{relative} mentions {phrase!r} (the store copy is under the Asset Store EULA)")
         if path.is_file():
             files += 1
+    if not (dest / "Third-Party Notices.txt").is_file():
+        problems.append("Third-Party Notices.txt is missing")
     if problems:
         raise SystemExit("Staging failed:\n  " + "\n  ".join(problems))
     print(f"Staged {files} files under {dest}")

@@ -115,6 +115,6 @@ delete every folder in `Assets/InvoSDK` except `Resources` before importing.
 ## Support and licences
 
 - Technical issues: support@invo.network. Quote `InvoApiException.ErrorId`.
-- The SDK is released under the MIT License (`LICENSE.md`).
-- It includes the Inter font (SIL OFL 1.1) and a QR encoder (Project Nayuki, MIT); see
-  `Third-Party Notices.md`.
+- The SDK is provided under the Unity Asset Store End User License Agreement.
+- It uses the Inter font under the SIL Open Font License 1.1 and code based on Project
+  Nayuki's QR Code generator under the MIT License; see `Third-Party Notices.txt`.

@@ -22,7 +22,9 @@ to API traffic.
   and a warning that production keys belong on your game server only.
 - **Asset Store layout.** `Tools/AssetStore/stage.py` lays the SDK out as plain assets under
   `Assets/InvoSDK` (no `package.json`, the demo in `Demo/`, no tests), which is the format the Asset
-  Store accepts. The git URL install is unchanged.
+  Store accepts. The git URL install is unchanged. The Asset Store copy is under the Asset Store
+  EULA, has no license file of its own and lists the third-party components (Inter font, QR
+  encoder) in `Third-Party Notices.txt`.
 - `InvoSDKItemCatalog.Load()` returns the project's catalog, or the Demo's sample catalog when the
   project has none.
 
