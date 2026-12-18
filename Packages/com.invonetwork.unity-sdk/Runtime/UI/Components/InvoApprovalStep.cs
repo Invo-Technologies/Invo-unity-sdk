@@ -242,6 +242,9 @@ namespace InvoSDK.UI
                     };
                 case "player_not_found":
                     return new InvoApprovalStepResult { Message = "Your Invo account was not found in this game." };
+                case InvoApiException.PasskeyScopeGameCode:
+                    // Nothing moved. Starting the approval again lets the page set up a passkey for this game.
+                    return new InvoApprovalStepResult { CanRetry = true, Message = InvoApiException.PasskeyScopeGameMessage };
                 case APIManager.GameServerRequiredCode:
                     return new InvoApprovalStepResult { Message = "This build is not connected to its game server." };
             }

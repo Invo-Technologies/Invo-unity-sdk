@@ -113,6 +113,11 @@ namespace InvoSDK
             public VerificationRequired verification_required { get; set; }
             /// <summary>Only present when status == "pending_guardian_approval" (HTTP 202).</summary>
             public GuardianApproval guardian_approval { get; set; }
+            /// <summary>
+            /// True when the sender has no passkey yet: the hosted approval page sets one up, then approves.
+            /// Nothing extra to call. False when absent (older servers).
+            /// </summary>
+            public bool passkey_enrolment_required { get; set; }
         }
 
         [Serializable]
@@ -154,6 +159,11 @@ namespace InvoSDK
             public VerificationRequired verification_required;
             /// <summary>Only present when status == "pending_guardian_approval" (HTTP 202).</summary>
             public GuardianApproval guardian_approval;
+            /// <summary>
+            /// True when the sender has no passkey yet: the hosted approval page sets one up, then approves.
+            /// Nothing extra to call. False when absent (older servers).
+            /// </summary>
+            public bool passkey_enrolment_required;
         }
 
         [Serializable]
