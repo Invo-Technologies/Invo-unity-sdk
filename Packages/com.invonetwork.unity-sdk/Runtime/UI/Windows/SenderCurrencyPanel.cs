@@ -1532,6 +1532,11 @@ namespace InvoSDK.UI
                 return $"Too many attempts. Try again in {wait} second{(wait == 1 ? "" : "s")}.";
             }
 
+            if (ex.IsPasskeyRequired)
+                return "Set up an Invo passkey first, then try again. Nothing was sent.";
+            if (ex.IsPasskeyScopeGame)
+                return InvoApiException.PasskeyScopeGameMessage;
+
             if (ex.IsDuplicate)
             {
                 if (string.Equals(ex.ErrorCode, "PHONE_SHARE_APPROVAL_REQUIRED", StringComparison.OrdinalIgnoreCase))

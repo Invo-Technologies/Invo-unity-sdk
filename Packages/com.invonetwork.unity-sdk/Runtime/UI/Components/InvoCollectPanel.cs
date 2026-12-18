@@ -209,6 +209,8 @@ namespace InvoSDK.UI
                     return "This one is addressed to a different player or game.";
                 case "PASSKEY_RECOVERY_COOLDOWN":
                     return "Your INVO account was just recovered, so collecting is paused for a while. Try again later.";
+                case InvoApiException.PasskeyScopeGameCode:
+                    return InvoApiException.PasskeyScopeGameMessage;
             }
             return ex.IsRateLimited ? "Too many tries. Wait a moment, then try again." : "We could not collect that. Try again in a moment.";
         }
