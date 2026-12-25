@@ -609,7 +609,7 @@ The phone-approval and pending-list calls (`/api/sdk/approvals/device/*`, `/api/
 1. **`ivsdk_` keys exist only on your server.** Never in a build, a URL, a log or a repo.
 2. **Authenticate the player yourself** before forwarding. Invo authenticates your game, not your player.
 3. **Pass `client_request_id` through unchanged** so idempotency survives the extra hop.
-4. **Treat webhooks as the source of truth** for anything you credit. Verify `X-Invo-Signature` and dedupe on `X-Invo-Idempotency-Key`. `device_approval.approved`, `transfer.claim_pending` and `purchase.completed` tell your server about events as they land.
+4. **Treat webhooks as the source of truth** for anything you credit. Verify `X-Invo-Signature` and dedupe on `X-Invo-Idempotency-Key`. `device_approval.approved`, `transfer.claim_pending` and `purchase.completed` tell your server about events as they land. INVO has already added bought coins to the player's balance; don't add them again.
 
 Hosted checkout is separate: it uses its own `checkoutSessionEndpoint`. See [Hosted checkout](#hosted-checkout-real-money-purchases).
 
@@ -1138,9 +1138,9 @@ Body:    { "player_email", "usd_amount", "rail": "platform",
 
 `rail: "platform"` gives cards plus Apple Pay, Google Pay and Link with no app-store commission. **That is a fee statement, not a policy clearance.** Apple and Google generally require in-app purchase for digital goods. Review this with counsel before shipping to either store.
 
-### 3. Credit from the webhook, not the browser
+### 3. Confirm from the webhook, not the browser
 
-The checkout page posts `INVO_CHECKOUT_COMPLETE` to `'*'` with no origin check, so any page that can frame it can forge it. Use it as a UX hint only. **Grant currency on the server-to-server webhook**: verify `X-Invo-Signature` (HMAC-SHA256 over `"{timestamp}.{raw_body}"`), reject anything outside a 5-minute window, and dedupe on `X-Invo-Idempotency-Key`.
+The checkout page posts `INVO_CHECKOUT_COMPLETE` to `'*'` with no origin check, so any page that can frame it can forge it. Use it as a UX hint only. **Trust the server-to-server `purchase.completed` webhook** as the signal that the purchase completed. INVO has already added the coins to the player's balance by then: use the event to refresh the balance you show, or to unlock something of your own. Don't add the coins again. On every webhook, verify `X-Invo-Signature` (HMAC-SHA256 over `"{timestamp}.{raw_body}"`), reject anything outside a 5-minute window, and dedupe on `X-Invo-Idempotency-Key`.
 
 ### Why the system browser
 
@@ -1245,7 +1245,7 @@ Custom Tabs are optional: add `implementation 'androidx.browser:browser:1.8.0'` 
 | Gap | What to do |
 |---|---|
 | A backend | Required for production. See [Server-side proxy](#server-side-proxy). |
-| Real-money credit | Host the checkout endpoint and grant on the webhook. See [Hosted checkout](#hosted-checkout-real-money-purchases). |
+| Real-money credit | Host the checkout endpoint and confirm on the webhook. INVO adds the coins itself; don't add them again. See [Hosted checkout](#hosted-checkout-real-money-purchases). |
 | Phone-share recovery (`409 PHONE_SHARE_APPROVAL_REQUIRED`) | The panels show the error. To recover, call `POST /api/wallet/phone-share/approve` with the `approval_id` from the 409 and the owner's 6-digit code, then retry the original call once. |
 | Guardian approval detail | The panels poll the transaction status. For rejected versus expired, poll `/api/transactions/{id}/approval-status`. |
 | Steam purchases, subscriptions, saved cards, platform commerce, withdrawals | Not covered. |
