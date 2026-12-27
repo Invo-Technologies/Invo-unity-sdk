@@ -1502,9 +1502,9 @@ public class SendController : MonoBehaviour
 | 3.0 specification | [InvoSDK-README.md](InvoSDK-README.md) |
 | Issues | [GitHub Issues](https://github.com/Invo-Technologies/Invo-unity-sdk/issues) |
 
-- **Technical issues:** support@invo.network. Quote `InvoApiException.ErrorId`; it maps to a server log entry.
-- **Account and billing:** billing@invo.network
-- **Partnerships:** partners@invo.network
+- **Technical issues:** support@ourinvo.com. Quote `InvoApiException.ErrorId`; it maps to a server log entry.
+- **Account and billing:** support@ourinvo.com
+- **Partnerships:** support@ourinvo.com
 - **Community:** [Discord](https://discord.gg/invo), [Twitter @InvoNetwork](https://twitter.com/invonetwork)
 
 ---
