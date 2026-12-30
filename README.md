@@ -907,6 +907,8 @@ Every stage uses the player token. The stages are also on `APIManager` (`BeginDe
 - **Retry with the same transaction.** After a decline or an expired code, run `RunAsync` again for the same `transaction_id`. Never initiate a second send for the same intent.
 - **`409 DEVICE_APPROVAL_ALREADY_PENDING`** means a phone already approved and the grant is waiting to be settled from the device that holds its code. Wait for it to expire (10 minutes).
 - **Holds.** A 202 from settle (`GUARDIAN_APPROVAL_PENDING`, `RISK_HOLD`, `STEP_UP_REQUIRED`, `RECIPIENT_IDENTITY_PENDING`) means nothing moved and nothing was refused. Poll the status until `approved` or `completed`.
+- **A player with no passkey yet needs no separate step.** Initiate succeeds and the response carries `passkey_enrolment_required: true`. Run `RunAsync` as usual: the page sets up the passkey (with the match code above) and approves in the same visit. Only a game that is not on the INVO SDK, or one that asks for an emailed code before a player's first passkey, gets `409 PASSKEY_REQUIRED` at initiate instead (`ex.IsPasskeyRequired`). Nothing was held; the player sets up a passkey, then you initiate again.
+- **`403 PASSKEY_SCOPE_GAME`** (`ex.IsPasskeyScopeGame`): a first passkey that only another game confirmed approves that game's transactions only. Nothing moved. Show `InvoApiException.PasskeyScopeGameMessage`, then run `RunAsync` again for the same transaction; the page sets up a passkey for your game.
 - **Tenant switch.** The `/api/sdk/*` routes answer `403 TENANT_NOT_MIGRATED` until Invo enables SDK verification for your game, and `503 DEVICE_APPROVAL_NOT_CONFIGURED` / `sdk_verification_disabled` while it is off. Ask Invo to enable sandbox first.
 
 ---
@@ -938,7 +940,9 @@ catch (InvoApiException ex)
 | `ErrorId` | Support correlation id. Quote it to Invo support. |
 | `RetryAfterSeconds` | From the body (`retry_after_seconds` / `retry_after`) or the `Retry-After` header. |
 | `Body` | Raw response body. **May contain PII.** |
-| `IsDuplicate` / `IsRateLimited` / `IsNetworkError` | `StatusCode` is 409 / 429 / 0. |
+| `IsDuplicate` / `IsRateLimited` / `IsNetworkError` | `StatusCode` is 409 / 429 / 0. `IsDuplicate` is false for `409 PASSKEY_REQUIRED`. |
+| `IsPasskeyRequired` | `409 PASSKEY_REQUIRED` at initiate: the sender has no passkey and this game cannot set one up during the approval. Not a duplicate. |
+| `IsPasskeyScopeGame` | `403 PASSKEY_SCOPE_GAME`: the passkey was set up in another game. Show `PasskeyScopeGameMessage` and start the approval again. |
 
 - **Match on `ErrorCode`, never on message text.**
 - **Never show `ex.Body` to a player.** A `409 PHONE_SHARE_APPROVAL_REQUIRED` body contains another user's phone number and masked email.

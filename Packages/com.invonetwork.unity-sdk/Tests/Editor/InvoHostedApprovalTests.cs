@@ -283,5 +283,37 @@ namespace InvoSDK.Tests
             InvoHostedApproval.ApplyEnrollmentState(new EnrollmentInfo { state = "awaiting_screen", device_label = "A", match_code = "2" }, null);
             Assert.AreEqual(new[] { "prompt", "prompt" }, view.Calls);
         }
+
+        [Test]
+        public void PasskeyRequired_IsNotADuplicate()
+        {
+            var ex = new InvoApiException("A passkey is required.", 409, "PASSKEY_REQUIRED", null, null, null);
+            Assert.IsTrue(ex.IsPasskeyRequired);
+            Assert.IsFalse(ex.IsDuplicate);
+            Assert.IsFalse(ex.IsPasskeyScopeGame);
+            var dup = new InvoApiException("dup", 409, "DUPLICATE_REQUEST", null, null, null);
+            Assert.IsTrue(dup.IsDuplicate);
+            Assert.IsTrue(new InvoApiException("dup", 409, null, null, null, null).IsDuplicate);
+        }
+
+        [Test]
+        public void PasskeyScopeGame_Classified()
+        {
+            var ex = new InvoApiException(InvoApiException.PasskeyScopeGameMessage, 403, "PASSKEY_SCOPE_GAME", null, null, null);
+            Assert.IsTrue(ex.IsPasskeyScopeGame);
+            Assert.IsFalse(ex.IsDuplicate);
+            StringAssert.StartsWith("This passkey was set up in another app", InvoApiException.PasskeyScopeGameMessage);
+        }
+
+        [Test]
+        public void InitiateResponses_ReadPasskeyEnrolmentRequired()
+        {
+            var send = Newtonsoft.Json.JsonConvert.DeserializeObject<TransferResponse.InitiateSendResponse>(
+                "{\"transaction_id\":\"t\",\"passkey_enrolment_required\":true}");
+            Assert.IsTrue(send.passkey_enrolment_required);
+            var transfer = Newtonsoft.Json.JsonConvert.DeserializeObject<TransferResponse.InitiateTransferResponse>(
+                "{\"transaction_id\":\"t\"}");
+            Assert.IsFalse(transfer.passkey_enrolment_required);
+        }
     }
 }

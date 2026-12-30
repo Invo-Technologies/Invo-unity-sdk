@@ -7,6 +7,29 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [3.2.0] - 2026-12-18
+
+A player's first send or transfer, and passkey refusals that read correctly.
+
+### Fixed
+
+- **A `409 PASSKEY_REQUIRED` is no longer shown as "already started".** `InvoApiException.IsDuplicate` was true
+  for every 409, so the send and transfer panels told a player with no passkey that the transfer had already
+  started. It is now false for `PASSKEY_REQUIRED`, and the panels say to set up a passkey first.
+
+### Added
+
+- `InvoApiException.IsPasskeyRequired` and `PasskeyRequiredCode`. Only a game that is not on the INVO SDK, or
+  that asks for an emailed code before a player's first passkey, still gets this at initiate. On the SDK a
+  sender with no passkey initiates normally and sets one up on the approval page.
+- `InvoApiException.IsPasskeyScopeGame`, `PasskeyScopeGameCode` and `PasskeyScopeGameMessage` for
+  `403 PASSKEY_SCOPE_GAME`: a first passkey that only another game confirmed approves that game's transactions
+  only. The approval step offers to start again, which sets up a passkey for your game; the collect panel shows
+  the message.
+- `passkey_enrolment_required` on `InitiateSendResponse` and `InitiateTransferResponse` (false when absent).
+
+---
+
 ## [3.1.1] — 2026-10-12
 
 First Asset Store release.

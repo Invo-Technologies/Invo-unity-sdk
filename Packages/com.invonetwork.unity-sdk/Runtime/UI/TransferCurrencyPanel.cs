@@ -783,6 +783,13 @@ namespace InvoSDK.UI
                 return;
             }
 
+            if (ex.IsPasskeyRequired)
+            {
+                // Only an app that cannot enrol during the approval gets this. Nothing was held.
+                ShowTerminalFailure("Set up an Invo passkey first, then try again. Nothing was sent.");
+                return;
+            }
+
             if (ex.IsDuplicate)
             {
                 // Same client_request_id, already accepted: not a new failure. Keep the intent so the
@@ -1109,6 +1116,12 @@ namespace InvoSDK.UI
                         break;
                     case APIManager.GameServerRequiredCode:
                         message = "This build is not connected to its game server.";
+                        break;
+                    case InvoApiException.PasskeyRequiredCode:
+                        message = "Set up an Invo passkey first, then try again. Nothing was sent.";
+                        break;
+                    case InvoApiException.PasskeyScopeGameCode:
+                        message = InvoApiException.PasskeyScopeGameMessage;
                         break;
                     default:
                         if (ex.StatusCode == 403) message = "Invo declined this transfer for this account.";
