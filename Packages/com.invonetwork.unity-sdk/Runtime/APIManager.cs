@@ -88,7 +88,8 @@ namespace InvoSDK
 
         /// <summary>
         /// Optional. Attaches YOUR session credential (cookie, bearer, signed header) to every
-        /// request sent to <see cref="InvoSDKConfig.gameServerUrl"/>, so your server can tell which
+        /// request sent to <see cref="InvoSDKConfig.gameServerUrl"/> and to
+        /// <see cref="InvoSDKConfig.checkoutSessionEndpoint"/>, so your server can tell which
         /// logged-in player is asking before it attaches the game secret. Never put the Invo secret here.
         /// </summary>
         public static Action<UnityWebRequest> GameServerRequestDecorator { get; set; }

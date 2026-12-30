@@ -332,16 +332,29 @@ namespace InvoSDK.UI
             }
         }
 
+        /// <summary>
+        /// The request to your checkout-session endpoint. It carries your player session, like every
+        /// other call to your server: without it your server could only trust the player_email in the body.
+        /// Never an SDK key: this is your own endpoint, and the secret stays server-side.
+        /// </summary>
+        internal static UnityWebRequest BuildCheckoutRequest(string endpoint, byte[] body, int timeoutSeconds)
+        {
+            var req = new UnityWebRequest(endpoint, "POST")
+            {
+                uploadHandler = new UploadHandlerRaw(body),
+                downloadHandler = new DownloadHandlerBuffer(),
+                timeout = timeoutSeconds
+            };
+            req.SetRequestHeader("Content-Type", "application/json");
+            APIManager.GameServerRequestDecorator?.Invoke(req);
+            return req;
+        }
+
         private async Task<string> RequestCheckoutUrlAsync(string endpoint, Dictionary<string, object> payload)
         {
             byte[] body = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(payload));
 
-            using var req = new UnityWebRequest(endpoint, "POST");
-            req.uploadHandler = new UploadHandlerRaw(body);
-            req.downloadHandler = new DownloadHandlerBuffer();
-            req.timeout = Mathf.Clamp(checkoutTimeoutSeconds, 5, 120);
-            req.SetRequestHeader("Content-Type", "application/json");
-            // Deliberately no SDK key: this is the partner's own endpoint, and the secret stays server-side.
+            using var req = BuildCheckoutRequest(endpoint, body, Mathf.Clamp(checkoutTimeoutSeconds, 5, 120));
 
             await InvoWebRequest.SendAsync(req);
 

@@ -253,7 +253,7 @@ namespace InvoSDK.UI
         /// </summary>
         private void HandleApiError(InvoApiException ex)
         {
-            if (ex.IsDuplicate)
+            if (AlreadyWentThrough(ex))
             {
                 Debug.Log($"[InvoSDK] Purchase already completed (duplicate request). {ex}");
                 isComplete = true;
@@ -284,8 +284,18 @@ namespace InvoSDK.UI
             if (confirmButton != null) confirmButton.interactable = true;
         }
 
+        /// <summary>
+        /// A 409 means the purchase is done, unless Invo says something else: IDEMPOTENCY_IN_PROGRESS is a
+        /// first attempt that has not finished and can still fail, and other codes are refusals. A 409
+        /// without a code is a duplicate (older servers). The idempotency key is kept, so the retry is safe.
+        /// </summary>
+        internal static bool AlreadyWentThrough(InvoApiException ex) =>
+            ex.IsDuplicate && (string.IsNullOrEmpty(ex.ErrorCode) || ex.ErrorCode == "DUPLICATE_REQUEST");
+
         private static string DescribeError(InvoApiException ex)
         {
+            if (ex.ErrorCode == "IDEMPOTENCY_IN_PROGRESS")
+                return "This purchase is still being processed. Wait a moment, then try again.";
             if (ex.IsNetworkError)
                 return "No connection. Check your network and try again.";
             if (ex.StatusCode == 401 || ex.StatusCode == 403)

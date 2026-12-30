@@ -536,7 +536,7 @@ In order. Items 1 to 3 come first; nothing after them works without them.
 - [ ] **5. Host your checkout-session endpoint**, if you sell real-money packs. See [Hosted checkout](#hosted-checkout-real-money-purchases).
 - [ ] **6. Receive and verify webhooks.** HMAC-SHA256 over `"{timestamp}.{raw_body}"` in `X-Invo-Signature`, reject anything outside a 5-minute window, dedupe on `X-Invo-Idempotency-Key`. Webhooks are your source of truth for real-money credit.
 - [ ] **7. Handle the non-completion states:** 200 `needs_account_selection`, 202 `pending_guardian_approval`, 202 `pending_confirmation`, 403 `GUARDIAN_REQUIRED`, 409 `PHONE_SHARE_APPROVAL_REQUIRED`.
-- [ ] **8. Treat a 409 on purchase as success.** Check this in your own UI.
+- [ ] **8. Treat a 409 `DUPLICATE_REQUEST` on purchase as success.** Check this in your own UI.
 - [ ] **9. Pass `client_request_id` through your proxy unchanged.**
 - [ ] **10. Test the whole flow in sandbox first**, including failures, on a device with a comma-decimal locale.
 - [ ] **11. Confirm nothing logs** claim codes, device codes, player tokens or raw response bodies.
@@ -922,7 +922,7 @@ try
 }
 catch (InvoApiException ex)
 {
-    if (ex.IsDuplicate)         { /* 409: the purchase ALREADY SUCCEEDED. Treat as success. */ }
+    if (ex.ErrorCode == "DUPLICATE_REQUEST") { /* 409: the purchase ALREADY SUCCEEDED. Treat as success. */ }
     else if (ex.IsRateLimited)  { /* 429: back off for ex.RetryAfterSeconds */ }
     else if (ex.IsNetworkError) { /* never reached the server: safe to retry with the SAME id */ }
     else                        { /* branch on ex.ErrorCode */ }
@@ -956,7 +956,9 @@ Codes the SDK raises itself:
 
 > ### A 409 on item purchase means the purchase went through
 >
-> Replaying a `client_request_id` returns 409 **with the original transaction**. That is deduplication working: the money moved on the first attempt. Showing "Purchase failed" here leads to support tickets and chargebacks on a completed sale. Treat `ex.IsDuplicate` on a purchase as success and refresh the balance.
+> Replaying a `client_request_id` returns 409 **with the original transaction**. That is deduplication working: the money moved on the first attempt. Showing "Purchase failed" here leads to support tickets and chargebacks on a completed sale. Treat a 409 `DUPLICATE_REQUEST` on a purchase as success and refresh the balance.
+>
+> The one to look out for is 409 `IDEMPOTENCY_IN_PROGRESS`: the first attempt has not finished and can still fail. Grant nothing, wait a moment and try again with the same `client_request_id`.
 
 ---
 
@@ -1117,6 +1119,8 @@ and expects:
 ```json
 { "checkout_url": "https://..." }
 ```
+
+The request also carries whatever `APIManager.GameServerRequestDecorator` adds, so your server can check the player's session. Take the player's email from that session, not from the body, and check that `usd_amount` is one of your packs. In a WebGL build whose endpoint is on another origin, your server's CORS settings must allow the header you add.
 
 The returned URL must be https; anything else is rejected. If the endpoint is unset or not https, real-money checkout stays disabled and the panel logs an error that explains why.
 
@@ -1361,7 +1365,7 @@ public class ShopController : MonoBehaviour
             UpdateBalanceLabel(response.new_balance);
             _clientRequestId = null;                       // intent complete
         }
-        catch (InvoApiException ex) when (ex.IsDuplicate)
+        catch (InvoApiException ex) when (ex.ErrorCode == "DUPLICATE_REQUEST")
         {
             GrantItem(item.itemId);                        // 409: it ALREADY went through
             _clientRequestId = null;
