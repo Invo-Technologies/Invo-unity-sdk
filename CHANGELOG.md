@@ -7,6 +7,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **The Top up page sends your player session.** The request to `checkoutSessionEndpoint` now runs
+  `APIManager.GameServerRequestDecorator`, like every other call to your server, so the server can check who is
+  asking. Before, it could only trust the `player_email` in the body. A WebGL build whose endpoint is on another
+  origin needs a server that allows your header in its CORS settings.
+- **An unfinished purchase is no longer shown as "Purchase Complete".** The item purchase panel read every 409 as
+  done. A 409 `IDEMPOTENCY_IN_PROGRESS` now lets the player try again, with the same request ID.
+
+---
+
 ## [3.1.1] — 2026-10-12
 
 First Asset Store release.
