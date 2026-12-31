@@ -50,7 +50,23 @@ namespace InvoSDK.UI
             if (cancelButton != null) cancelButton.onClick.AddListener(CancelWaiting);
             if (doneButton != null) doneButton.onClick.AddListener(() => Show(editSection));
             if (newPhoneInput != null) newPhoneInput.onValueChanged.AddListener(_ => Validate(false));
+            APIManager.ActivePlayerChanged += OnPlayerChanged;
         }
+
+        private void OnDestroy() => APIManager.ActivePlayerChanged -= OnPlayerChanged;
+
+        /// <summary>The number the earlier player asked for must never become the next player's.</summary>
+        private void OnPlayerChanged()
+        {
+            requestId = requestedPhone = null;
+            SetText(pendingText, string.Empty);
+            SetText(pendingStatusText, string.Empty);
+            SetText(doneText, string.Empty);
+            RefreshCurrent();
+            Show(editSection);
+        }
+
+        private bool Here(string player) => this != null && APIManager.Instance != null && APIManager.Instance.IsActivePlayer(player);
 
         private void OnEnable()
         {
@@ -96,24 +112,24 @@ namespace InvoSDK.UI
         {
             if (busy || !Validate(true) || APIManager.Instance == null)
                 return;
-            string phone = InvoPhone.Normalize(newPhoneInput.text);
+            string phone = InvoPhone.Normalize(newPhoneInput.text), player = APIManager.Instance.GetPlayerEmail();
             busy = true;
             SetText(errorText, string.Empty);
             try
             {
                 PhoneChangeResponse resp = await APIManager.Instance.ChangePlayerPhoneAsync(phone);
-                if (this == null) return;
+                if (!Here(player)) return;
                 ShowDone(resp != null && resp.status == "unchanged"
                     ? "That's already your number."
                     : $"Done. Your sends are now approved on {InvoPhone.MaskShort(phone)}.");
             }
             catch (InvoApiException ex) when (ex.ErrorCode == "PHONE_CHANGE_REQUIRES_VERIFICATION")
             {
-                await StartRequestAsync(phone);
+                if (Here(player)) await StartRequestAsync(phone);
             }
             catch (InvoApiException ex)
             {
-                if (this != null) SetText(errorText, DescribeError(ex));
+                if (Here(player)) SetText(errorText, DescribeError(ex));
             }
             finally
             {
@@ -126,10 +142,11 @@ namespace InvoSDK.UI
         {
             if (string.IsNullOrEmpty(phone) || APIManager.Instance == null)
                 return;
+            string player = APIManager.Instance.GetPlayerEmail();
             try
             {
                 PhoneChangeRequest request = await APIManager.Instance.CreatePhoneChangeRequestAsync(phone);
-                if (this == null || request == null) return;
+                if (!Here(player) || request == null) return;
                 requestId = request.change_request_id;
                 requestedPhone = phone;
                 SetText(pendingText,
@@ -140,7 +157,7 @@ namespace InvoSDK.UI
             }
             catch (InvoApiException ex)
             {
-                if (this == null) return;
+                if (!Here(player)) return;
                 Show(editSection);
                 SetText(errorText, DescribeError(ex));
             }

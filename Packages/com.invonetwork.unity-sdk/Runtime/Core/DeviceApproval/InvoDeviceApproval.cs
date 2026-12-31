@@ -113,6 +113,9 @@ namespace InvoSDK
                 TaskCompletionSource<bool> wake = null;
                 Action onPageFinished = () => { if (wake != null) wake.TrySetResult(true); };
                 InvoHostedApproval.ApprovalPageFinished += onPageFinished;
+                // The approval belongs to the player who started it: never go on with the next one's token.
+                Action onPlayerChanged = () => { try { cancelled.Cancel(); } catch (ObjectDisposedException) { } };
+                APIManager.ActivePlayerChanged += onPlayerChanged;
                 var result = new InvoDeviceApprovalResult();
 
                 try
@@ -220,6 +223,7 @@ namespace InvoSDK
                 finally
                 {
                     InvoHostedApproval.ApprovalPageFinished -= onPageFinished;
+                    APIManager.ActivePlayerChanged -= onPlayerChanged;
                     InvoHostedApproval.HideEnrollmentPrompt();
                     if (channel == InvoApprovalChannel.AppBrowser && cancelled.IsCancellationRequested)
                         InvoHostedApproval.Cancel();

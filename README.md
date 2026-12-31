@@ -14,7 +14,7 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/tested-2021.3%20%7C%202022.3%20%7C%206000.0-green.svg" alt="Tested on 2021.3, 2022.3 and 6000.0"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android%20%7C%20WebGL-lightgrey.svg" alt="Platforms"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT-orange.svg" alt="License"></a>
-  <a href="https://github.com/Invo-Technologies/Invo-unity-sdk/releases"><img src="https://img.shields.io/badge/version-3.1.2-blueviolet.svg" alt="Version 3.1.2"></a>
+  <a href="https://github.com/Invo-Technologies/Invo-unity-sdk/releases"><img src="https://img.shields.io/badge/version-3.1.3-blueviolet.svg" alt="Version 3.1.3"></a>
 </p>
 
 <p align="center">
@@ -125,7 +125,7 @@ The same screens on 2021.3 and 2022.3 are in `Docs/screenshots/2021.3/` and `Doc
 **2. Install the package.** In **Window > Package Manager**, choose **+ > Add package from git URL** and enter:
 
 ```
-https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2
+https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.3
 ```
 
 On Unity 2021.3 or 2022.3, if a dialog says TextMeshPro is missing, choose **Open Package Manager** and install it from there.
@@ -198,16 +198,16 @@ The tests above are editor tests. Console targets are handled in code (storefron
 **Window > Package Manager > + > Add package from git URL**:
 
 ```
-https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2
+https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.3
 ```
 
 Or add it to `Packages/manifest.json`:
 
 ```json
-"com.invonetwork.unity-sdk": "https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2"
+"com.invonetwork.unity-sdk": "https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.3"
 ```
 
-The `#v3.1.2` suffix pins the release. Change it to upgrade.
+The `#v3.1.3` suffix pins the release. Change it to upgrade.
 
 ### From the Unity Asset Store
 
@@ -215,7 +215,7 @@ Import **Invo SDK** from **Window > Package Manager > My Assets**. The Asset Sto
 
 ### From a .unitypackage
 
-Download `InvoSDK-3.1.2.unitypackage` from the [GitHub release](https://github.com/Invo-Technologies/Invo-unity-sdk/releases) and import it. It contains the same package; Unity places it under `Packages/` as an embedded package.
+Download `InvoSDK-3.1.3.unitypackage` from the [GitHub release](https://github.com/Invo-Technologies/Invo-unity-sdk/releases) and import it. It contains the same package; Unity places it under `Packages/` as an embedded package.
 
 ### What is in the package
 

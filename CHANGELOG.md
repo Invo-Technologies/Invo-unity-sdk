@@ -7,6 +7,39 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [3.1.3] - 2026-12-31
+
+**Update if more than one player can sign in on one device.** Until now, some things of the first player could reach
+the next one after `SetActivePlayer`. Nothing was renamed or removed.
+
+### Fixed
+
+- **The balance of the earlier player is no longer shown to the next.** When a balance request was on its way during
+  `SetActivePlayer`, its answer was raised through `BalanceChanged` as the new player's, and the new player's own
+  balance was only read at the next round. Now that answer is dropped, the new player's balance is read at once, and
+  `LastBalance` is "-" until it is known.
+- **One tap can't buy in a panel that somebody else opened.** The confirm panel of the Items page stayed open for the
+  next player, whose single tap then bought. It now closes. A purchase on its way goes on, and its buyer sees the
+  result at the next opening.
+- **`InvoItemSales.BuyAsync` never buys for another player than the one who tapped**, also when a damaged file makes it
+  ask the game server first. It then sends nothing and says `NothingPending`.
+- **A phone change of the earlier player no longer changes the next player's phone number and player token** in the
+  SDK. The phone page also forgets an unconfirmed change.
+- **A call that INVO refused for its player token is not repeated for the next player.** It fails with
+  `SDK_PLAYER_CHANGED`, the code that a change of player already had.
+- **`GetPendingActionsAsync` does not answer the next player with the earlier player's list**, but fails with
+  `SDK_PLAYER_CHANGED`. The Collect page empties at once.
+- **Send and Transfer start again for the next player**: the phone number, the amount and a transaction that waits for
+  approval are gone. A running phone approval ends, and nothing is sent.
+- The top-up page never opens a checkout that the earlier player asked for.
+
+### Added
+
+- `APIManager.ActivePlayerChanged`. Use it in your own screens: take away everything about the earlier player, also a
+  first tap when your shop asks for two.
+
+---
+
 ## [3.1.2] — 2026-12-30
 
 **Update if you use the Items page or the README's purchase example.** In 3.1.1 both can charge a player twice, or

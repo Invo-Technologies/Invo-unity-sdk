@@ -309,7 +309,7 @@ namespace InvoSDK.UI
                 };
 
                 string checkoutUrl = await RequestCheckoutUrlAsync(endpoint, payload);
-                if (_isDestroyed) return;
+                if (_isDestroyed || !api.IsActivePlayer(playerEmail)) return; // never open one player's page for another
 
                 if (string.IsNullOrEmpty(checkoutUrl))
                 {
