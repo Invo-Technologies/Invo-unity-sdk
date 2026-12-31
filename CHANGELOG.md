@@ -20,6 +20,9 @@ Also editor and error-message improvements for the new key prefixes, and the Ass
   lost, the confirm panel dropped the request ID on the next opening, and the next tap could charge again. The sale is
   now saved in a file before it is sent, and goes on with its own ID, quantity and price until its end is known.
   When it turns out to be sold, the button stays off until the item is opened again.
+- **"Purchase Complete" stays until the player presses Done.** It closed by itself after about a second. If the
+  player closed the wallet, changed the page or left the game before seeing it, the next opening of the item says it
+  first, before the item can be bought again.
 - **An unfinished or refused purchase is no longer shown as "Purchase Complete".** The panel read every 409 as bought,
   also `IDEMPOTENCY_IN_PROGRESS`, where the first try can still fail. Now only `DUPLICATE_REQUEST` with
   `original_status` `completed` counts.
@@ -31,7 +34,8 @@ Also editor and error-message improvements for the new key prefixes, and the Ass
 
 ### Added
 
-- `InvoItemSales` (`BuyAsync`, `CheckAsync`, `Pending`) for your own shop screens. The Items page uses it.
+- `InvoItemSales` (`BuyAsync`, `CheckAsync`, `Pending`) for your own shop screens. The Items page uses it. With
+  `keepUntilSeen: true`, a sale is reported as sold until you call `InvoSaleOutcome.Seen()`.
 - With a game server, answer two more paths: `GET /api/item-purchases/order-details` and `GET /api/open-sales`. See
   "Purchase with in-game currency" in the README. An older server keeps working, but a purchase that never reached
   INVO then stays open until the player taps Buy again, and an item whose saved file is damaged cannot be bought on

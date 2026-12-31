@@ -42,6 +42,17 @@ namespace InvoSDK
         public PurchaseItemResponse Response { get; internal set; }
         /// <summary>The refusal or failure, if there was one.</summary>
         public InvoApiException Error { get; internal set; }
+
+        internal InvoPendingSale SoldSale;
+
+        /// <summary>
+        /// Only after a call with <c>keepUntilSeen</c>: call it when the player closes your "bought" message
+        /// with its button. Until then, <see cref="InvoItemSales.CheckAsync"/> says Sold again.
+        /// </summary>
+        public void Seen()
+        {
+            if (SoldSale != null) InvoItemSales.Remove(SoldSale);
+        }
     }
 
     /// <summary>
@@ -60,6 +71,9 @@ namespace InvoSDK
         [JsonProperty("game_id")] internal string GameId;
         [JsonProperty("production")] internal bool Production;
         [JsonProperty("player")] internal string PlayerHash;
+        /// <summary>Sold, but the player may not have seen it. No longer an open sale: its ID is never sent again.</summary>
+        [JsonProperty("sold")] internal bool Sold;
+        [JsonIgnore] internal bool KeepUntilSeen;
         [JsonProperty("last_try")] internal long LastTry; // Unix seconds, for the sandbox without a game server
 
         [JsonIgnore] public decimal TotalPrice => UnitPrice * Quantity;
@@ -100,31 +114,46 @@ namespace InvoSDK
         /// </summary>
         public static InvoPendingSale Pending(string itemId)
         {
-            try { return Load(itemId, out _); }
+            try { return Load(itemId, out _) is { Sold: false } sale ? sale : null; }
             catch (NotSavedException ex) { Debug.LogError($"[InvoSDK] {ex.Message}"); return null; }
         }
 
         /// <summary>
         /// Asks how an open sale ended. Sells nothing, so call it at the start of the game and when the
-        /// item's screen opens.
+        /// item's screen opens. With <paramref name="keepUntilSeen"/>, a Sold is said again at the next check,
+        /// also after a restart, until you call <see cref="InvoSaleOutcome.Seen"/>. Without it, you say that
+        /// the player sees this answer.
         /// </summary>
-        public static Task<InvoSaleOutcome> CheckAsync(string itemId) => OneAtATime(itemId, async () =>
+        public static Task<InvoSaleOutcome> CheckAsync(string itemId, bool keepUntilSeen = false) => OneAtATime(itemId, async () =>
         {
             InvoPendingSale sale = await FindAsync(itemId);
-            return sale == null ? Done(InvoSaleResult.NothingPending) : await AskAsync(sale, null);
+            if (sale == null) return Done(InvoSaleResult.NothingPending);
+            sale.KeepUntilSeen = keepUntilSeen;
+            if (!sale.Sold) return await AskAsync(sale, null);
+            if (await IsOverAsync(sale)) return End(sale, InvoSaleResult.Undone, null);
+            if (!keepUntilSeen) Remove(sale);
+            return new InvoSaleOutcome { Result = InvoSaleResult.Sold, SoldSale = sale };
         });
 
         /// <summary>
         /// Buys an item. Call it only when the player taps Buy. <paramref name="shown"/> is the open sale
         /// whose quantity and price the screen shows, or null when it shows a new sale. If that is no
         /// longer how things stand, nothing is sent, and the outcome says what to show instead.
+        /// <paramref name="keepUntilSeen"/>: as in <see cref="CheckAsync"/>. If an earlier sale was sold and not
+        /// seen, this says Sold once for that one and sends nothing; the next call buys.
         /// </summary>
-        public static Task<InvoSaleOutcome> BuyAsync(InvoSDKItem item, int quantity = 1, InvoPendingSale shown = null)
+        public static Task<InvoSaleOutcome> BuyAsync(InvoSDKItem item, int quantity = 1, InvoPendingSale shown = null,
+                                                     bool keepUntilSeen = false)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
             return OneAtATime(item.itemId, async () =>
             {
                 InvoPendingSale sale = await FindAsync(item.itemId);
+                if (sale != null && sale.Sold)
+                {
+                    Remove(sale); // always, so that nobody is locked out of an item
+                    return Done(InvoSaleResult.Sold);
+                }
                 if (shown != null && sale?.ClientRequestId != shown.ClientRequestId)
                 {
                     if (sale != null) return StillOpen(sale, null);
@@ -133,6 +162,7 @@ namespace InvoSDK
                 if (shown == null && sale != null) return StillOpen(sale, null);
 
                 sale = sale ?? NewSale(item.itemId, quantity, (decimal)item.priceUSD);
+                sale.KeepUntilSeen = keepUntilSeen;
                 bool wasUnsure = sale.Unsure;
                 sale.Unsure = true; // until there is a clear answer
                 sale.LastTry = Now();
@@ -249,6 +279,21 @@ namespace InvoSDK
             }
         }
 
+        /// <summary>Was a sold sale refunded or cancelled since? Any other answer, or none, changes nothing.</summary>
+        private static async Task<bool> IsOverAsync(InvoPendingSale sale)
+        {
+            var api = APIManager.Instance;
+            if (api == null) return false;
+            try
+            {
+                JObject answer = await api.GetItemOrderAsync(sale.ClientRequestId);
+                string state = api.HasGameServer ? Text(answer?["state"]) : null;
+                return state == "over"
+                    || (state != "sold" && EndFor(Text((answer?["order"] as JObject)?["status"])) == InvoSaleResult.Undone);
+            }
+            catch (InvoApiException) { return false; }
+        }
+
         private static InvoSaleResult? EndFor(string status)
         {
             switch (status)
@@ -271,11 +316,26 @@ namespace InvoSDK
                                            PurchaseItemResponse response = null)
         {
             Ended[sale.ClientRequestId] = result;
-            // Only when the file still has this sale. If it fails, the next tap asks about this sale again.
-            // Nothing is charged twice.
+            var outcome = new InvoSaleOutcome { Result = result, Response = response, Error = error };
+            if (result != InvoSaleResult.Sold || !sale.KeepUntilSeen)
+            {
+                Remove(sale);
+                return outcome;
+            }
+            // Before anybody is told. If it cannot be saved, the sale stays open, and asking says Sold again.
+            outcome.SoldSale = sale;
+            sale.Sold = true;
+            try { if (SavedId(sale.FilePath) == sale.ClientRequestId) Save(sale, sale.ClientRequestId); }
+            catch (NotSavedException ex) { Debug.LogWarning($"[InvoSDK] {ex.Message}"); }
+            return outcome;
+        }
+
+        /// <summary>Only when the file still has this sale. If it fails, the next tap asks about this sale
+        /// again. Nothing is charged twice.</summary>
+        internal static void Remove(InvoPendingSale sale)
+        {
             try { if (SavedId(sale.FilePath) == sale.ClientRequestId) File.Delete(sale.FilePath); }
             catch (Exception ex) { Debug.LogWarning($"[InvoSDK] {ex.Message}"); }
-            return new InvoSaleOutcome { Result = result, Response = response, Error = error };
         }
 
         // ---- The file ----
