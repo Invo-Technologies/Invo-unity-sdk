@@ -194,7 +194,7 @@ Non-2xx responses throw `InvoApiException`:
 try {
     await api.PurchaseItemAsync(...);
 } catch (InvoApiException ex) {
-    if (ex.IsDuplicate)      { /* 409 — the purchase ALREADY SUCCEEDED. Treat as success. */ }
+    if (ex.ErrorCode == "DUPLICATE_REQUEST") { /* 409: an earlier try went through. Look at original_status */ }
     else if (ex.IsRateLimited) { /* 429 — back off for ex.RetryAfterSeconds */ }
     else if (ex.IsNetworkError) { /* never reached the server */ }
     Debug.LogError(ex);      // ToString() is log-safe; it excludes the response body
@@ -586,7 +586,7 @@ Hosted checkout is separate: it keeps its own `checkoutSessionEndpoint` (§2).
 | Mobile page never returns to the game | The `invo-sdk-<gameId>` scheme is not registered. Check the build postprocessor ran and `gameId` is numeric. |
 | Claim returns `403` | The claim phone does not match the initiate phone digit-for-digit. |
 | Claim returns `404` cross-game | Cross-game claims need the receiving game's key. See §4. |
-| Purchase shows "failed" but the balance dropped | A `409` was rendered as an error. `ex.IsDuplicate` means it **succeeded**. |
+| Purchase shows "failed" but the balance dropped | A 409 `DUPLICATE_REQUEST` was shown as an error. Use `InvoItemSales`. |
 | `401` on every call | Missing or wrong `sdkKey`, or a sandbox key against production. |
 | `403 "Game is not active"` | `game_status` is not `live` or `testing`. Check the console. |
 | Repeated `429` | An anti-abuse lockout. Respect `ex.RetryAfterSeconds` and stop re-enabling the button. |

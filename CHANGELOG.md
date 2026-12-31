@@ -7,6 +7,35 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+**Update if you use the Items page or the README's purchase example.** In 3.1.1 both can charge a player twice, or
+show a purchase that did not happen.
+
+### Fixed
+
+- **Closing the Items page or the game no longer forgets an unfinished purchase.** When the answer to a purchase was
+  lost, the confirm panel dropped the request ID on the next opening, and the next tap could charge again. The sale is
+  now saved in a file before it is sent, and goes on with its own ID, quantity and price until its end is known.
+- **An unfinished or refused purchase is no longer shown as "Purchase Complete".** The panel read every 409 as bought,
+  also `IDEMPOTENCY_IN_PROGRESS`, where the first try can still fail. Now only `DUPLICATE_REQUEST` with
+  `original_status` `completed` counts.
+- **"Not enough balance" is shown again.** INVO marks it with the field `required_amount`, not with an error code.
+- The docs said that a network error means the request never reached the server. It can also mean that only the answer
+  was lost. The SDK itself has never sent a purchase again by itself, and a test now checks that: only a tap does.
+- The README's purchase example kept its request ID in memory only, shared it between items, and gave the item on
+  every 409.
+
+### Added
+
+- `InvoItemSales` (`BuyAsync`, `CheckAsync`, `Pending`) for your own shop screens. The Items page uses it.
+- With a game server, answer two more paths: `GET /api/item-purchases/order-details` and `GET /api/open-sales`. See
+  "Purchase with in-game currency" in the README. An older server keeps working, but a purchase that never reached
+  INVO then stays open until the player taps Buy again, and an item whose saved file is damaged cannot be bought on
+  that device.
+
+---
+
 ## [3.1.1] — 2026-10-12
 
 First Asset Store release.
