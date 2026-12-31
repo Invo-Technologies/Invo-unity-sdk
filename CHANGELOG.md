@@ -19,6 +19,7 @@ Also editor and error-message improvements for the new key prefixes, and the Ass
 - **Closing the Items page or the game no longer forgets an unfinished purchase.** When the answer to a purchase was
   lost, the confirm panel dropped the request ID on the next opening, and the next tap could charge again. The sale is
   now saved in a file before it is sent, and goes on with its own ID, quantity and price until its end is known.
+  When it turns out to be sold, the button stays off until the item is opened again.
 - **An unfinished or refused purchase is no longer shown as "Purchase Complete".** The panel read every 409 as bought,
   also `IDEMPOTENCY_IN_PROGRESS`, where the first try can still fail. Now only `DUPLICATE_REQUEST` with
   `original_status` `completed` counts.

@@ -1353,6 +1353,8 @@ public class ShopController : MonoBehaviour
             case InvoSaleResult.Sold:
                 // Your server hands the item over, on the item.purchased webhook, once per order. Load it from there.
                 LoadMyItems();
+                // The player may be about to tap for exactly this purchase, and that tap would be a second one.
+                HideBuyButton();   // until the item's screen is opened again
                 break;
             case InvoSaleResult.Checking:         Say("We're checking your purchase. You won't be charged twice."); break;
             case InvoSaleResult.NotEnoughBalance: Say("Not enough balance."); break;
@@ -1368,9 +1370,12 @@ public class ShopController : MonoBehaviour
 
     private void ShowPrice(int quantity, decimal total) { }
     private void LoadMyItems() { }
+    private void HideBuyButton() { }
     private void Say(string message) { }
 }
 ```
+
+The answer can come when the player has already closed the screen. If it is `Sold`, show that the next time the item is opened, before you offer it again. The Items page does this.
 
 With a [game server](#server-side-proxy), answer these two paths besides `purchase-item`, for the signed-in player only:
 
@@ -1507,9 +1512,9 @@ public class SendController : MonoBehaviour
 | 3.0 specification | [InvoSDK-README.md](InvoSDK-README.md) |
 | Issues | [GitHub Issues](https://github.com/Invo-Technologies/Invo-unity-sdk/issues) |
 
-- **Technical issues:** support@invo.network. Quote `InvoApiException.ErrorId`; it maps to a server log entry.
-- **Account and billing:** billing@invo.network
-- **Partnerships:** partners@invo.network
+- **Technical issues:** support@ourinvo.com. Quote `InvoApiException.ErrorId`; it maps to a server log entry.
+- **Account and billing:** support@ourinvo.com
+- **Partnerships:** support@ourinvo.com
 - **Community:** [Discord](https://discord.gg/invo), [Twitter @InvoNetwork](https://twitter.com/invonetwork)
 
 ---

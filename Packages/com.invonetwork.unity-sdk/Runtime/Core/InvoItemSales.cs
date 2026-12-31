@@ -190,8 +190,8 @@ namespace InvoSDK
                 return end.HasValue ? End(sale, end.Value, error) : await AskAsync(sale, error);
             }
 
-            // The game server: this item has another open sale, such as from the player's other device. It never
-            // sent this one to Invo, also when an earlier try had no answer. So always go on with the other.
+            // The game server: this item has another open sale, such as from the player's other device. This
+            // one was never sold, also when an earlier try had no answer. So always go on with the other.
             if (code == "SALE_OPEN") return StillOpen(TakeOver(body?["sale"], sale) ?? sale, error);
 
             // "Not enough balance" has no code, but always this field. Invo looks for the ID before it says
