@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using InvoSDK.UI;
 using Newtonsoft.Json.Linq;
@@ -35,6 +36,7 @@ namespace InvoSDK.Tests
             public bool ChargeThenLose;                  // charges, then hangs up
             public (int, string)? OrderAnswer;           // instead of the state
             public (int, string) OpenSales = (404, "{}");
+            public ManualResetEventSlim Hold;            // the answer waits for this
             private readonly HttpListener listener = new HttpListener();
 
             public StandIn(int port)
@@ -54,6 +56,7 @@ namespace InvoSDK.Tests
                     try { context = listener.GetContext(); } catch (Exception) { return; }
                     (int status, string text)? answer;
                     lock (this) answer = Answer(context.Request);
+                    Hold?.Wait(10000);
                     try
                     {
                         if (answer == null) { context.Response.Abort(); continue; }
@@ -428,6 +431,8 @@ namespace InvoSDK.Tests
         public IEnumerator OpenSaleOnAnotherDevice_IsTakenOver()
         {
             LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            invo.Next = _ => (502, "{}"); // the first SALE_OPEN got lost, so this sale is unsure
+            yield return Buy(Potion, InvoSaleResult.Checking);
             invo.Orders["other-device"] = "completed";
             invo.Next = _ => (400, "{\"error_code\":\"SALE_OPEN\",\"message\":\"x\",\"sale\":{\"client_request_id\":\"other-device\",\"item_id\":\"potion\",\"item_quantity\":3,\"unit_price\":\"4.00\"}}");
             yield return Buy(Potion, InvoSaleResult.Checking);
@@ -443,6 +448,57 @@ namespace InvoSDK.Tests
             {
                 invo.Next = _ => (400, "{\"error_code\":\"SALE_OPEN\",\"message\":\"x\"" + sale + "}");
                 yield return Buy(Potion, InvoSaleResult.Checking);
+            }
+        }
+
+        private const string OtherSale = "{\"error_code\":\"SALE_OPEN\",\"message\":\"x\",\"sale\":{\"client_request_id\":\"other-device\",\"item_id\":\"potion\",\"item_quantity\":3,\"unit_price\":\"4.00\"}}";
+
+        [UnityTest]
+        public IEnumerator OpenSale_IsTakenOver_AlsoWhenOnlyAsked()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            invo.Next = _ => (502, "{}"); // SALE_OPEN got lost, and the game is started again
+            yield return Buy(Potion, InvoSaleResult.Checking);
+            Restart();
+            invo.Orders["other-device"] = "completed";
+            invo.OrderAnswer = (400, OtherSale);
+            yield return Check(Potion, InvoSaleResult.Checking);
+            Assert.AreEqual("other-device", last.Pending.ClientRequestId);
+            Assert.AreEqual("other-device", InvoItemSales.Pending("potion").ClientRequestId);
+            Assert.AreEqual(1, invo.Sent.Count, "asking sends no purchase");
+            invo.OrderAnswer = null;
+            yield return Check(Potion, InvoSaleResult.Sold);
+            Assert.AreEqual(1, Charges);
+        }
+
+        [UnityTest]
+        public IEnumerator AnAnswer_ChangesOnlyTheSaleItIsAbout()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            foreach ((int, string) answer in new[] { (400, OtherSale), (200, "{\"status\":\"success\",\"order_id\":\"ORD_1\"}"), (403, "{\"message\":\"x\"}"), (400, "{\"message\":\"x\"}") })
+            {
+                using (invo.Hold = new ManualResetEventSlim())
+                {
+                    int sent = invo.Sent.Count;
+                    invo.Next = _ => answer;
+                    Task<InvoSaleOutcome> task = InvoItemSales.BuyAsync(Potion);
+                    yield return Wait(() => invo.Sent.Count > sent);
+                    // Meanwhile the file gets another sale, and another player signs in.
+                    string file = SaleFiles.Single();
+                    JObject saved = JObject.Parse(File.ReadAllText(file));
+                    saved["client_request_id"] = "newer";
+                    File.WriteAllText(file, saved.ToString());
+                    APIManager.Instance.SetActivePlayer("somebody@example.com", "Player");
+                    invo.Hold.Set();
+                    yield return Wait(() => task.IsCompleted);
+                }
+                invo.Hold = null;
+                Assert.IsNull(InvoItemSales.Pending("potion"), "nothing for the other player");
+                APIManager.Instance.SetActivePlayer(Email, "Player");
+                InvoPendingSale kept = InvoItemSales.Pending("potion");
+                Assert.AreEqual("newer", kept?.ClientRequestId, answer.ToString());
+                Assert.IsTrue(kept.Unsure);
+                foreach (string f in SaleFiles) File.Delete(f);
             }
         }
 
@@ -503,6 +559,21 @@ namespace InvoSDK.Tests
             finally { Mode("755"); }
             Assert.AreEqual(InvoSaleResult.NotSaved, task.Result.Result);
             Assert.AreEqual(0, invo.Sent.Count);
+
+            // A sale that cannot be saved is not taken over: the old one stays.
+            invo.Next = _ => (502, "{}");
+            yield return Buy(Potion, InvoSaleResult.Checking);
+            string id = last.Pending.ClientRequestId;
+            invo.OrderAnswer = (400, OtherSale);
+            Mode("555");
+            try
+            {
+                task = InvoItemSales.CheckAsync("potion");
+                yield return Wait(() => task.IsCompleted);
+            }
+            finally { Mode("755"); }
+            Assert.AreEqual(InvoSaleResult.NotSaved, task.Result.Result);
+            Assert.AreEqual(id, InvoItemSales.Pending("potion").ClientRequestId);
         }
 #endif
 

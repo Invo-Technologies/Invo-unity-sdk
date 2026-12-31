@@ -190,14 +190,9 @@ namespace InvoSDK
                 return end.HasValue ? End(sale, end.Value, error) : await AskAsync(sale, error);
             }
 
-            // The game server: this item has another open sale, such as from the player's other device.
-            if (code == "SALE_OPEN")
-            {
-                InvoPendingSale other = ReadSale(body?["sale"]);
-                if (other == null || other.ItemId != sale.ItemId) return StillOpen(sale, error);
-                Save(other);
-                return StillOpen(other, error);
-            }
+            // The game server: this item has another open sale, such as from the player's other device. It never
+            // sent this one to Invo, also when an earlier try had no answer. So always go on with the other.
+            if (code == "SALE_OPEN") return StillOpen(TakeOver(body?["sale"], sale) ?? sale, error);
 
             // "Not enough balance" has no code, but always this field. Invo looks for the ID before it says
             // so, so nothing was sold by an earlier try either.
@@ -214,7 +209,7 @@ namespace InvoSDK
             if (error.StatusCode == 401 || error.StatusCode == 403 || error.StatusCode == 429)
             {
                 sale.Unsure = false; // not sold, and the same sale can go on later
-                Save(sale);
+                Save(sale, sale.ClientRequestId);
                 return new InvoSaleOutcome { Result = InvoSaleResult.Refused, Pending = sale, Error = error };
             }
             return End(sale, InvoSaleResult.Refused, error);
@@ -243,6 +238,8 @@ namespace InvoSDK
             }
             catch (InvoApiException ex)
             {
+                if (api.HasGameServer && ex.ErrorCode == "SALE_OPEN") // as in SendAsync
+                    return StillOpen(TakeOver(Read(ex.Body)?["sale"], sale) ?? sale, ex);
                 // With a game server only that server says "never sold": its 404 can also mean that it does
                 // not know this path. Straight from the sandbox, Invo's 404 counts 15 minutes after the last try.
                 bool never = !api.HasGameServer && ex.StatusCode == 404
@@ -274,8 +271,9 @@ namespace InvoSDK
                                            PurchaseItemResponse response = null)
         {
             Ended[sale.ClientRequestId] = result;
-            // If this fails, the next tap asks about this sale again. Nothing is charged twice.
-            try { File.Delete(sale.FilePath); }
+            // Only when the file still has this sale. If it fails, the next tap asks about this sale again.
+            // Nothing is charged twice.
+            try { if (SavedId(sale.FilePath) == sale.ClientRequestId) File.Delete(sale.FilePath); }
             catch (Exception ex) { Debug.LogWarning($"[InvoSDK] {ex.Message}"); }
             return new InvoSaleOutcome { Result = result, Response = response, Error = error };
         }
@@ -286,6 +284,7 @@ namespace InvoSDK
         {
             InvoPendingSale sale = Load(itemId, out bool damaged);
             if (!damaged) return sale;
+            InvoPendingSale mine = NewSale(itemId, 1, 0m); // before the wait: the active player may change
 
             // Unreadable is not the same as "no open sale". The game server has its own record. Without one
             // (sandbox tests only) there is nobody to ask.
@@ -300,11 +299,11 @@ namespace InvoSDK
                 foreach (JToken token in sales)
                 {
                     if (Text((token as JObject)?["item_id"]) != itemId) continue;
-                    sale = ReadSale(token) ?? throw new NotSavedException("The game server's open sale cannot be read.");
-                    Save(sale);
+                    sale = TakeOver(token, mine) ?? throw new NotSavedException("The game server's open sale cannot be read.");
+                    break;
                 }
             }
-            try { File.Delete(NewSale(itemId, 1, 0m).FilePath + ".damaged"); }
+            try { File.Delete(mine.FilePath + ".damaged"); }
             catch (Exception ex) { throw new NotSavedException(ex.Message); }
             return sale;
         }
@@ -333,13 +332,24 @@ namespace InvoSDK
             }
         }
 
-        private static void Save(InvoPendingSale sale)
+        /// <summary>The ID in the file, or null.</summary>
+        private static string SavedId(string path)
         {
+            try { return File.Exists(path) ? Text(Read(File.ReadAllText(path))?["client_request_id"]) : null; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary><paramref name="instead"/>: change the file only if it still has the sale with this ID.</summary>
+        private static void Save(InvoPendingSale sale, string instead = null)
+        {
+            string saved = instead == null ? null : SavedId(sale.FilePath);
+            if (saved != null && saved != instead) throw new NotSavedException("Another sale of this item is saved.");
             string path = sale.FilePath, copy = path + ".new", text = JsonConvert.SerializeObject(sale);
             try
             {
-                // First a copy, so that a crash never leaves half a file.
+                // First a copy, so that a crash never leaves half a file, and a failure leaves the old one.
                 File.WriteAllText(copy, text);
+                if (File.ReadAllText(copy) != text) throw new IOException("It reads back differently.");
                 if (File.Exists(path)) File.Replace(copy, path, null);
                 else File.Move(copy, path);
                 if (File.ReadAllText(path) != text) throw new IOException("It reads back differently.");
@@ -362,15 +372,22 @@ namespace InvoSDK
             };
         }
 
-        private static InvoPendingSale ReadSale(JToken token)
+        /// <summary>
+        /// Saves the game server's sale in place of <paramref name="mine"/>: the same app, player and item, so
+        /// the same file. If it cannot be saved, the old one stays. Null when the answer cannot be read.
+        /// </summary>
+        private static InvoPendingSale TakeOver(JToken token, InvoPendingSale mine)
         {
             string id = Text((token as JObject)?["client_request_id"]);
-            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(Text(token["item_id"]))
+            if (string.IsNullOrEmpty(id) || Text(token["item_id"]) != mine.ItemId
                 || !int.TryParse(token["item_quantity"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int quantity) || quantity < 1
                 || !InvoFormat.TryParseAmount(Text(token["unit_price"]), out decimal price)) return null;
-            InvoPendingSale sale = NewSale(Text(token["item_id"]), quantity, price);
-            sale.ClientRequestId = id;
-            sale.Unsure = true;
+            var sale = new InvoPendingSale
+            {
+                ClientRequestId = id, ItemId = mine.ItemId, Quantity = quantity, UnitPrice = price, Unsure = true,
+                GameId = mine.GameId, Production = mine.Production, PlayerHash = mine.PlayerHash, LastTry = mine.LastTry
+            };
+            Save(sale, mine.ClientRequestId);
             return sale;
         }
 

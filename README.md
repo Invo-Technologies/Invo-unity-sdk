@@ -1374,7 +1374,12 @@ With a [game server](#server-side-proxy), answer these two paths besides `purcha
 | `GET /api/item-purchases/order-details?client_request_id=...` | `{"state":"sold"}`, `over`, `not_sold` or `unsure`. Say `not_sold` only when INVO answers 404 "Order not found" at least 15 minutes after your server's last try. A server that passes INVO's own answer on works too, but then a sale that never happened stays open. |
 | `GET /api/open-sales` | `{"sales":[{"client_request_id","item_id","item_quantity","unit_price"}]}`, from your own record. Used when the saved file is damaged. Until it answers, that item cannot be bought on that device. |
 
-If your server refuses a purchase because the item has another open sale, answer 400 with `"error_code":"SALE_OPEN"` and that sale in `"sale"`. The SDK then goes on with it. Never answer 409 for reasons of your own.
+If your server refuses a purchase because the item has another open sale, answer 400 with `"error_code":"SALE_OPEN"` and that sale in `"sale"`. The SDK then forgets its own sale and goes on with that one, so:
+
+- Send `SALE_OPEN` only for a `client_request_id` that INVO never sold. If your server has no record of it, ask INVO's order-details first.
+- Save the refusal before you answer, and give the same `SALE_OPEN` for that ID every time, also on the order-details path. That answer can get lost too.
+
+Never answer 409 for reasons of your own.
 
 The saved sale belongs to the player's email, because that is all the SDK knows. After an email change the SDK no longer finds it. Your server should therefore know its players by your own player ID.
 
