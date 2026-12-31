@@ -7,7 +7,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
-## [3.1.2] — Unreleased
+## [3.1.2] — 2026-12-30
 
 **Update if you use the Items page or the README's purchase example.** In 3.1.1 both can charge a player twice, or
 show a purchase that did not happen.
