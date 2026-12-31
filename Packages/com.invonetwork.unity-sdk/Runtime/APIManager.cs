@@ -114,7 +114,7 @@ namespace InvoSDK
             config = Resources.Load<InvoSDKConfig>("InvoSDKConfig");
             if (config == null)
             {
-                Debug.LogError("[InvoSDK] Config not found! Please run Setup Wizard.");
+                Debug.LogError("[InvoSDK] Config not found. Open Tools > Invo SDK > Setup Wizard to create it.");
                 return;
             }
 
@@ -349,7 +349,7 @@ namespace InvoSDK
         /// server must look the price up itself, because Invo charges whatever price it is sent.
         /// <paramref name="clientRequestId"/> is the idempotency key: mint it once per tap with
         /// <see cref="NewClientRequestId"/> and reuse the same value on every retry, otherwise a
-        /// retry after a timeout is charged as a second purchase.
+        /// retry after a timeout is charged as a second purchase. <see cref="InvoItemSales"/> does that for you.
         /// A 2xx response can still carry a non-success <c>status</c> — check it before granting the item.
         /// </summary>
         public Task<PurchaseItemResponse> PurchaseItemAsync(
@@ -385,6 +385,16 @@ namespace InvoSDK
 
             return SendAsync("POST", "/item-purchases/purchase-item", payload, Auth.GameSecret, onSuccess, onError);
         }
+
+        /// <summary>How the sale with this request ID ended. Your server answers <c>state</c>; Invo itself
+        /// answers the order, or 404 when it has none (yet).</summary>
+        internal Task<JObject> GetItemOrderAsync(string clientRequestId) =>
+            SendAsync<JObject>("GET", "/item-purchases/order-details?client_request_id=" + Uri.EscapeDataString(clientRequestId),
+                null, Auth.GameSecret, null, null);
+
+        /// <summary>The player's open sales, from your server's own record. Not an Invo path.</summary>
+        internal Task<JObject> GetOpenItemSalesAsync() =>
+            SendAsync<JObject>("GET", "/open-sales", null, Auth.GameSecret, null, null);
 
         // =========================
         // DESTINATIONS
@@ -1138,6 +1148,10 @@ namespace InvoSDK
 
             if (!retryAfter.HasValue)
                 retryAfter = ParseSeconds(req.GetResponseHeader("Retry-After"));
+
+            // The server's text for this one is generic; say which setting to check.
+            if (errorCode == InvoApiException.KeyForOtherEnvironmentCode)
+                message = InvoApiException.KeyForOtherEnvironmentMessage;
 
             if (string.IsNullOrEmpty(message))
             {

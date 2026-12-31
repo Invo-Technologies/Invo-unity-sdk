@@ -16,16 +16,16 @@ The full guide (API reference, error handling, server-side proxy, security) is t
 **+ > Add package from git URL** and enter:
 
 ```
-https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.1
+https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2
 ```
 
-**.unitypackage.** Import `InvoSDK-3.1.1.unitypackage` from the GitHub release.
+**.unitypackage.** Import `InvoSDK-3.1.2.unitypackage` from the GitHub release.
 
 Dependencies are added automatically: `com.unity.nuget.newtonsoft-json` and `com.unity.ugui`.
 
 **TextMeshPro on 2021.3 and 2022.3.** There it is the separate `com.unity.textmeshpro` package.
-New projects from the Unity Hub 3D templates include it; if yours does not, the SDK offers to add
-it. Import **Window > TextMeshPro > Import TMP Essential Resources** if Unity asks.
+New projects from the Unity Hub 3D templates include it; if yours does not, the SDK offers to open
+the Package Manager so you can install it. Import **Window > TextMeshPro > Import TMP Essential Resources** if Unity asks.
 
 **Input.** The prefabs contain no EventSystem, so they work with either input backend. Add one
 EventSystem whose module matches **Project Settings > Player > Active Input Handling**:

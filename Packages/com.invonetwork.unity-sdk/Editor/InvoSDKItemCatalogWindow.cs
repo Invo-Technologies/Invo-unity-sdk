@@ -20,15 +20,24 @@ namespace InvoSDK.Editor
 
         private void OnEnable()
         {
-            catalog = Resources.Load<InvoSDKItemCatalog>("InvoSDKItemCatalog");
+            catalog = Resources.Load<InvoSDKItemCatalog>(InvoSDKItemCatalog.ResourceName);
 
             if (catalog == null)
             {
-                catalog = CreateInstance<InvoSDKItemCatalog>();
-                string path = "Assets/InvoSDK/Resources/InvoSDKItemCatalog.asset";
+                // The project's own catalog always lives outside the SDK's folders, so an SDK update
+                // never overwrites it. It starts as a copy of the Demo's sample items when the Demo
+                // is in the project, otherwise empty.
+                var demo = Resources.Load<InvoSDKItemCatalog>(InvoSDKItemCatalog.DemoResourceName);
+                catalog = demo != null ? Instantiate(demo) : CreateInstance<InvoSDKItemCatalog>();
+                const string folder = "Assets/InvoSDK/Resources";
+                if (!AssetDatabase.IsValidFolder("Assets/InvoSDK"))
+                    AssetDatabase.CreateFolder("Assets", "InvoSDK");
+                if (!AssetDatabase.IsValidFolder(folder))
+                    AssetDatabase.CreateFolder("Assets/InvoSDK", "Resources");
+                string path = folder + "/" + InvoSDKItemCatalog.ResourceName + ".asset";
                 AssetDatabase.CreateAsset(catalog, path);
                 AssetDatabase.SaveAssets();
-                Debug.Log("[InvoSDK] Created new Item Catalog asset at: " + path);
+                Debug.Log("[InvoSDK] Created the Item Catalog asset at: " + path);
             }
         }
 

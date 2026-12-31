@@ -51,10 +51,23 @@ namespace InvoSDK.UI
 
         private InvoSDKItem currentItem;
 
-        // Idempotency key for ONE user intent. Minted on the first tap of Confirm and reused for
-        // every retry of that same intent, so a retry after a dropped response is de-duplicated
-        // by the server instead of debiting the player twice.
-        private string pendingClientRequestId;
+        // The open sale the panel shows, or null for a new one. InvoItemSales keeps it on disk: closing
+        // this panel or the game used to drop the request ID, and the next tap could charge again.
+        private InvoPendingSale shownSale;
+
+        // Grows with every Setup. An answer for an earlier Setup must not change what is shown now.
+        private int visit;
+
+        // "Purchase Complete" stays until the player presses Done, and only Done counts as seen. However else the
+        // panel or the wallet goes away, the next Setup says it again: the player would buy once more.
+        private const string DoneLabel = "Done";
+        private string cancelLabel; // the Cancel button's own text
+        private bool cancelHidden;
+
+        /// <summary>False when the panel shows something else by now, or is gone.</summary>
+        private bool StillShows(int atVisit) => this != null && atVisit == visit;
+
+        private const string CheckingMessage = "We're checking your purchase. You won't be charged twice.";
 
         private bool isPurchasing;
         private bool isComplete;
@@ -86,15 +99,6 @@ namespace InvoSDK.UI
             SetText(itemDescriptionText, item.itemDescription);
 
             // --- Details Section ---
-            // InvoSDKItem.priceUSD is a float and the name is misleading: item purchases settle in
-            // GAME CURRENCY, not USD. Cast at the boundary and label it with the game currency so
-            // the player is not told "USD" for something charged in Gems (field owned by the models
-            // agent, so it is not renamed here).
-            decimal unitPrice = (decimal)item.priceUSD;
-            decimal totalPrice = unitPrice * PurchaseQuantity;
-            string currency = api != null ? api.GetGameCurrency() : string.Empty;
-            SetText(priceText, FormatCurrency(totalPrice, currency));
-
             SetText(playerNameText, ResolvePlayerName(api));
             SetText(gameNameText, api != null ? api.GetGameName() : string.Empty);
             SetText(balanceText, string.Empty);
@@ -110,11 +114,9 @@ namespace InvoSDK.UI
             }
 
             // --- Info & Warning ---
-            SetText(infoText, string.IsNullOrEmpty(currency)
-                ? "This item will be purchased using your in-game balance."
-                : $"This item will be purchased using your {currency} balance.");
             // ShowWarning, not SetText: a previous run may have hidden the label.
             ShowWarning("This action cannot be undone.");
+            ShowSale(InvoItemSales.Pending(item.itemId));
 
             // --- Button Events ---
             if (cancelButton != null)
@@ -128,6 +130,66 @@ namespace InvoSDK.UI
                 confirmButton.onClick.RemoveAllListeners();
                 confirmButton.onClick.AddListener(() => _ = ConfirmPurchase());
             }
+
+            _ = CheckEarlierSale();
+        }
+
+        /// <summary>
+        /// Shows an open sale with ITS quantity and price, because that is what the button goes on with,
+        /// or a new sale at today's price.
+        /// </summary>
+        private void ShowSale(InvoPendingSale sale)
+        {
+            shownSale = sale;
+            // InvoSDKItem.priceUSD is a float and the name is misleading: item purchases settle in
+            // GAME CURRENCY, not USD. Label it with the game currency so the player is not told "USD"
+            // for something charged in Gems.
+            int quantity = sale?.Quantity ?? PurchaseQuantity;
+            decimal total = sale?.TotalPrice ?? (decimal)currentItem.priceUSD * PurchaseQuantity;
+            string currency = APIManager.Instance != null ? APIManager.Instance.GetGameCurrency() : string.Empty;
+            SetText(priceText, FormatCurrency(total, currency) + (quantity == 1 ? string.Empty : $" for {quantity}"));
+            SetText(infoText, string.IsNullOrEmpty(currency)
+                ? "This item will be purchased using your in-game balance."
+                : $"This item will be purchased using your {currency} balance.");
+            if (sale != null && sale.Unsure) ShowWarning(CheckingMessage);
+        }
+
+        /// <summary>Asks how an open sale of this item ended. Never sends a purchase.</summary>
+        private async Task CheckEarlierSale()
+        {
+            if (APIManager.Instance == null) return;
+            int mine = visit;
+            isPurchasing = true;
+            if (confirmButton != null) confirmButton.interactable = false;
+
+            InvoSaleOutcome outcome = null;
+            try { outcome = await InvoItemSales.CheckAsync(currentItem.itemId, keepUntilSeen: true); }
+            catch (Exception ex) { Debug.LogError($"[InvoSDK] Earlier purchase not checked: {ex.Message}"); }
+            if (!StillShows(mine)) return;
+
+            isPurchasing = false;
+            if (outcome != null && outcome.Result == InvoSaleResult.Sold)
+            {
+                // The player may be about to tap for exactly this purchase, so the button stays off: that
+                // tap would be a second charge. Opening the item again starts a new purchase.
+                ShowComplete("Your earlier purchase went through. To buy another one, open this item again.", outcome);
+                RefreshBalanceFromServer();
+                return;
+            }
+            if (confirmButton != null) confirmButton.interactable = true;
+            if (outcome == null || outcome.Result == InvoSaleResult.NothingPending) return;
+            ShowSale(outcome.Pending);
+            switch (outcome.Result)
+            {
+                case InvoSaleResult.NeverSold:
+                case InvoSaleResult.Undone:
+                    ShowWarning(DescribeEnd(outcome.Result));
+                    RefreshBalanceFromServer();
+                    break;
+                case InvoSaleResult.NotSaved:
+                    ShowWarning(DescribeEnd(outcome.Result));
+                    break;
+            }
         }
 
         private void ResetPurchaseState()
@@ -135,7 +197,12 @@ namespace InvoSDK.UI
             StopCooldown();
             isPurchasing = false;
             isComplete = false;
-            pendingClientRequestId = null;
+            shownSale = null;
+            visit++;
+            TMP_Text cancelText = CancelText();
+            if (cancelText != null) cancelText.text = cancelLabel ?? (cancelLabel = cancelText.text);
+            if (cancelHidden) cancelButton.gameObject.SetActive(true);
+            cancelHidden = false;
 
             // Restored here, not only in the error paths: the panel is reused, and the success
             // path leaving the button disabled made the second purchase of a session impossible.
@@ -170,130 +237,130 @@ namespace InvoSDK.UI
                 return;
             }
 
-            // One key per intent, minted on the first tap and kept across retries.
-            if (string.IsNullOrEmpty(pendingClientRequestId))
-                pendingClientRequestId = APIManager.NewClientRequestId();
-
+            int mine = visit;
             isPurchasing = true;
             if (confirmButton != null) confirmButton.interactable = false;
             SetText(confirmButtonText, "Processing...");
             ShowWarning(string.Empty);
 
-            // decimal, not float: the API takes decimal and total_price must equal
-            // unit_price * quantity exactly. priceUSD is a float on the model, so cast once here.
-            decimal unitPrice = (decimal)currentItem.priceUSD;
-            decimal totalPrice = unitPrice * PurchaseQuantity;
-
+            InvoSaleOutcome outcome = null;
             try
             {
-                var response = await api.PurchaseItemAsync(
-                    clientRequestId: pendingClientRequestId,
-                    playerEmail: api.GetPlayerEmail(),
-                    playerName: ResolvePlayerName(api),
-                    itemId: currentItem.itemId,
-                    itemName: currentItem.itemName,
-                    quantity: PurchaseQuantity,
-                    unitPrice: unitPrice,
-                    totalPrice: totalPrice,
-                    itemCategory: currentItem.category,
-                    itemDescription: currentItem.itemDescription);
-
-                HandleSuccess(response);
-            }
-            catch (InvoApiException ex)
-            {
-                HandleApiError(ex);
+                outcome = await InvoItemSales.BuyAsync(currentItem, PurchaseQuantity, shownSale, keepUntilSeen: true);
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[InvoSDK] Purchase exception: {ex.Message}");
-                SetText(confirmButtonText, "Try Again");
-                // The idempotency key is kept, so tapping again cannot charge the player twice.
-                ShowWarning("Something went wrong. Tap to try again.");
-                if (confirmButton != null) confirmButton.interactable = true;
             }
-            finally
+            if (!StillShows(mine)) return;
+            isPurchasing = false;
+
+            // An unexpected failure: the sale is saved, so the next tap goes on with it.
+            ShowOutcome(outcome ?? new InvoSaleOutcome
             {
-                isPurchasing = false;
-            }
+                Result = InvoSaleResult.Checking,
+                Pending = InvoItemSales.Pending(currentItem.itemId)
+            });
         }
 
-        private void HandleSuccess(PurchaseItemResponse response)
+        /// <summary>Sold: nothing more can be bought here until the next <see cref="Setup"/>.</summary>
+        private void ShowComplete(string message, InvoSaleOutcome sold)
         {
-            // A 2xx can still carry a non-success status — do not tell the player the item is
-            // theirs until the body says so.
-            if (response != null && !response.IsSuccess)
-            {
-                Debug.LogWarning($"[InvoSDK] Purchase returned status '{response.status}'.");
-                SetText(confirmButtonText, "Try Again");
-                ShowWarning("That purchase could not be completed.");
-                if (confirmButton != null) confirmButton.interactable = true;
-                return;
-            }
-
             isComplete = true;
-
-            string itemName = response?.purchase_details != null
-                ? response.purchase_details.item_name
-                : currentItem?.itemName;
-            Debug.Log($"[InvoSDK] Purchased: {itemName}");
-
             SetText(confirmButtonText, "Purchase Complete");
             if (confirmButton != null) confirmButton.interactable = false;
-            ShowWarning(string.Empty);
+            ShowWarning(message);
 
-            ApplyNewBalance(response);
-            Invoke(nameof(ClosePanel), 1.2f);
+            // Cancel becomes Done, not Buy: a quick second tap on Buy must not count as seen.
+            Button done = cancelButton;
+            TMP_Text doneText = CancelText();
+            if (doneText == null) // a layout of your own, without a Cancel button that has a text
+            {
+                cancelHidden = cancelButton != null && cancelButton.gameObject.activeSelf;
+                if (cancelHidden) cancelButton.gameObject.SetActive(false);
+                done = confirmButton;
+                doneText = confirmButtonText;
+                ShowWarning(string.IsNullOrEmpty(message) ? "Purchase Complete" : message);
+            }
+            SetText(doneText, DoneLabel);
+            if (done == null) return;
+            done.interactable = true;
+            done.onClick.RemoveAllListeners();
+            done.onClick.AddListener(() =>
+            {
+                sold.Seen();
+                ClosePanel();
+            });
         }
 
-        /// <summary>
-        /// A replayed client_request_id comes back as 409 — the server is saying "this purchase is
-        /// already complete", not "it failed". Reporting it as a failure invited the player to buy
-        /// again after they had already been debited.
-        /// </summary>
-        private void HandleApiError(InvoApiException ex)
+        private TMP_Text CancelText() =>
+            cancelButton != null ? cancelButton.GetComponentInChildren<TMP_Text>(true) : null;
+
+        private void ShowOutcome(InvoSaleOutcome outcome)
         {
-            if (ex.IsDuplicate)
+            if (outcome.Result == InvoSaleResult.Sold)
             {
-                Debug.Log($"[InvoSDK] Purchase already completed (duplicate request). {ex}");
-                isComplete = true;
-                SetText(confirmButtonText, "Purchase Complete");
-                if (confirmButton != null) confirmButton.interactable = false;
-                ShowWarning("This purchase already went through.");
-                RefreshBalanceFromServer();
-                Invoke(nameof(ClosePanel), 1.2f);
+                Debug.Log($"[InvoSDK] Purchased: {currentItem.itemName}");
+                ShowComplete(outcome.Response != null ? string.Empty : "This purchase already went through.", outcome);
+                if (outcome.Response != null) ApplyNewBalance(outcome.Response);
+                else RefreshBalanceFromServer();
                 return;
             }
 
-            if (ex.IsRateLimited)
-            {
-                // The five anti-abuse lockouts (insufficient balance, rapid same-item, per-player
-                // spam, invalid item, malformed request) all land here. Re-enabling the button lets
-                // the player hammer it and extend their own cooldown, so hold it for retry_after.
-                int seconds = Mathf.Clamp(ex.RetryAfterSeconds ?? FallbackCooldownSeconds, 1, MaxCooldownSeconds);
-                Debug.LogWarning($"[InvoSDK] Purchase throttled for {seconds}s. {ex}");
-                ShowWarning("Too many attempts. Please wait before trying again.");
-                StartCooldown(seconds);
-                return;
-            }
-
-            Debug.LogError($"[InvoSDK] Purchase failed. {ex}");
-            SetText(confirmButtonText, "Try Again");
-            ShowWarning(DescribeError(ex));
-            // Same pendingClientRequestId is kept: a retry of this intent must not be charged twice.
+            ShowSale(outcome.Pending);
+            SetText(confirmButtonText, outcome.Pending != null ? "Try Again" : DefaultConfirmLabel);
             if (confirmButton != null) confirmButton.interactable = true;
+
+            InvoApiException error = outcome.Error;
+            if (outcome.Result == InvoSaleResult.Checking)
+                ShowWarning(CheckingMessage);
+            else if (outcome.Result == InvoSaleResult.Refused)
+            {
+                Debug.LogError($"[InvoSDK] Purchase failed. {error}");
+                ShowWarning(DescribeError(error));
+            }
+            else
+            {
+                ShowWarning(DescribeEnd(outcome.Result));
+                RefreshBalanceFromServer();
+            }
+
+            if (error != null && error.IsRateLimited)
+            {
+                // The anti-abuse lockouts (insufficient balance, rapid same-item, per-player spam, invalid
+                // item, malformed request) all land here. Re-enabling the button lets the player hammer it
+                // and extend their own cooldown, so hold it for retry_after.
+                int seconds = Mathf.Clamp(error.RetryAfterSeconds ?? FallbackCooldownSeconds, 1, MaxCooldownSeconds);
+                Debug.LogWarning($"[InvoSDK] Purchase throttled for {seconds}s. {error}");
+                if (outcome.Result == InvoSaleResult.Refused)
+                    ShowWarning("Too many attempts. Please wait before trying again.");
+                StartCooldown(seconds);
+            }
+        }
+
+        private static string DescribeEnd(InvoSaleResult result)
+        {
+            switch (result)
+            {
+                case InvoSaleResult.NotEnoughBalance: return "You do not have enough balance for this item.";
+                case InvoSaleResult.NeverSold: return "Your earlier purchase did not go through. You were not charged.";
+                case InvoSaleResult.Undone: return "Your earlier purchase was cancelled or refunded.";
+                case InvoSaleResult.NotSaved: return "This device could not save the purchase, so it was not sent.";
+                default: return string.Empty;
+            }
         }
 
         private static string DescribeError(InvoApiException ex)
         {
-            if (ex.IsNetworkError)
-                return "No connection. Check your network and try again.";
             if (ex.StatusCode == 401 || ex.StatusCode == 403)
                 return "This game is not authorised to complete the purchase.";
-            if (ex.StatusCode >= 500)
-                return "The store is having trouble. Please try again shortly.";
-            if (string.Equals(ex.ErrorCode, "INSUFFICIENT_BALANCE", StringComparison.OrdinalIgnoreCase))
-                return "You do not have enough balance for this item.";
+            switch (ex.ErrorCode)
+            {
+                case "SDK_GAME_SERVER_REQUIRED": return "The store is not set up yet.";
+                case "PRICE_CHANGED": return "The price has changed. Open the shop again.";
+                case "ALREADY_OWNED": return "You already have this item.";
+                case "PHONE_SHARE_APPROVAL_REQUIRED": return "Your phone number is used by another account. Approve sharing it first.";
+            }
             // Never render ex.Body: it is the raw response and may contain PII.
             return "That purchase could not be completed.";
         }

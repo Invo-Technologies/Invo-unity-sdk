@@ -14,7 +14,7 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/tested-2021.3%20%7C%202022.3%20%7C%206000.0-green.svg" alt="Tested on 2021.3, 2022.3 and 6000.0"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android%20%7C%20WebGL-lightgrey.svg" alt="Platforms"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT-orange.svg" alt="License"></a>
-  <a href="https://github.com/Invo-Technologies/Invo-unity-sdk/releases"><img src="https://img.shields.io/badge/version-3.1.1-blueviolet.svg" alt="Version 3.1.1"></a>
+  <a href="https://github.com/Invo-Technologies/Invo-unity-sdk/releases"><img src="https://img.shields.io/badge/version-3.1.2-blueviolet.svg" alt="Version 3.1.2"></a>
 </p>
 
 <p align="center">
@@ -125,10 +125,10 @@ The same screens on 2021.3 and 2022.3 are in `Docs/screenshots/2021.3/` and `Doc
 **2. Install the package.** In **Window > Package Manager**, choose **+ > Add package from git URL** and enter:
 
 ```
-https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.1
+https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2
 ```
 
-On Unity 2021.3 or 2022.3, accept the dialog that offers to add TextMeshPro if it appears.
+On Unity 2021.3 or 2022.3, if a dialog says TextMeshPro is missing, choose **Open Package Manager** and install it from there.
 
 **3. Configure.** Open **Tools > Invo SDK > Settings**. On the **Sandbox** tab, enter the sandbox Game ID and paste each storefront's sandbox key. Click **Test connection**. Add a test player (email, phone in `+` international format, name).
 
@@ -198,20 +198,24 @@ The tests above are editor tests. Console targets are handled in code (storefron
 **Window > Package Manager > + > Add package from git URL**:
 
 ```
-https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.1
+https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2
 ```
 
 Or add it to `Packages/manifest.json`:
 
 ```json
-"com.invonetwork.unity-sdk": "https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.1"
+"com.invonetwork.unity-sdk": "https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2"
 ```
 
-The `#v3.1.1` suffix pins the release. Change it to upgrade.
+The `#v3.1.2` suffix pins the release. Change it to upgrade.
+
+### From the Unity Asset Store
+
+Import **Invo SDK** from **Window > Package Manager > My Assets**. The Asset Store version is the same code in the store's standard layout: plain assets under `Assets/InvoSDK` instead of a package under `Packages/`, with the demo in `Assets/InvoSDK/Demo` and no EditMode tests. Its own `README.md` and `Documentation/Guide.md` describe that layout. Use one install or the other, never both in one project.
 
 ### From a .unitypackage
 
-Download `InvoSDK-3.1.1.unitypackage` from the [GitHub release](https://github.com/Invo-Technologies/Invo-unity-sdk/releases) and import it. It contains the same package; Unity places it under `Packages/` as an embedded package.
+Download `InvoSDK-3.1.2.unitypackage` from the [GitHub release](https://github.com/Invo-Technologies/Invo-unity-sdk/releases) and import it. It contains the same package; Unity places it under `Packages/` as an embedded package.
 
 ### What is in the package
 
@@ -227,7 +231,7 @@ Download `InvoSDK-3.1.1.unitypackage` from the [GitHub release](https://github.c
 
 ### TextMeshPro on 2021.3 and 2022.3
 
-On these versions TextMeshPro is a separate package, and a UPM dependency cannot depend on the editor version. New projects from the Unity Hub 3D templates already include it. If yours does not, the SDK shows a dialog on first load: **Add TextMeshPro** adds `com.unity.textmeshpro` for you. Then import **Window > TextMeshPro > Import TMP Essential Resources** if Unity asks. In batch mode the SDK logs an error instead of showing the dialog.
+On these versions TextMeshPro is a separate package, and a UPM dependency cannot depend on the editor version. New projects from the Unity Hub 3D templates already include it. If yours does not, the SDK shows a dialog on first load: **Open Package Manager** opens the Package Manager on `com.unity.textmeshpro`, and you install it from there. The SDK never adds or removes packages itself. Then import **Window > TextMeshPro > Import TMP Essential Resources** if Unity asks. In batch mode the SDK logs an error instead of showing the dialog.
 
 ### Input (EventSystem)
 
@@ -281,7 +285,7 @@ The API bases are compile-time constants (`APIManager.SandboxApiBase`, `APIManag
 | Setting | Field | Notes |
 |---|---|---|
 | Sandbox Game ID | `sandboxGameId` | From the sandbox console. **Test connection** checks it. |
-| Sandbox keys | `sandboxKeys` | One `ivsdk_` key per storefront. Steam, Google Play, App Store, PlayStation, Xbox and Nintendo Switch are listed by default; **+ Add storefront** adds Epic Games Store, Web or Platform. Each row has a **Test** button and a format check. |
+| Sandbox keys | `sandboxKeys` | One sandbox key per storefront. New sandbox keys start with `ivsdk_test_`; older `ivsdk_` keys keep working. A production key (`ivsdk_live_`) is flagged as **Live key**: it belongs on your server only. Steam, Google Play, App Store, PlayStation, Xbox and Nintendo Switch are listed by default; **+ Add storefront** adds Epic Games Store, Web or Platform. Each row has a **Test** button and a format check. |
 | Storefront per build target | `storefrontMap` | Which storefront each kind of build belongs to. See [Storefronts](#storefronts). |
 | Test player | `playerEmail`, `playerPhone`, `playerName` | The initial active player, for sandbox testing. Stripped from production builds. |
 | SANDBOX watermark | `showSandboxWatermark` | A small "SANDBOX · Steam" label in the editor and development builds while the SDK talks to sandbox. Never in release builds. |
@@ -387,7 +391,7 @@ The 3.0 prefabs (`FeaturedPanel`, `DailyGameItem`, `WeeklyGameItem`, `WeeklyPack
 | Page | What it does | Components |
 |---|---|---|
 | **Top up** | Real-money currency packs: a featured bundle hero card, a two-column pack grid and daily deals. **Buy** opens INVO hosted checkout through **your** `checkoutSessionEndpoint`. The SDK POSTs `{player_email, usd_amount}` and expects `{checkout_url}`; your server calls `POST /api/checkout/sessions` with the game secret. The key never reaches the client. See [Hosted checkout](#hosted-checkout-real-money-purchases). | `InvoSDKFeaturedPanel` |
-| **Items** | Spend the in-game balance on items from your local `InvoSDKItemCatalog`, with a confirmation step. Calls `PurchaseItemAsync`. | `ItemPurchasePanel`, `ItemPurchaseConfirmPanel` |
+| **Items** | Spend the in-game balance on items from your local `InvoSDKItemCatalog`, with a confirmation step. Uses `InvoItemSales`, so an unfinished purchase is kept when the page or the game is closed. | `ItemPurchasePanel`, `ItemPurchaseConfirmPanel` |
 
 The header balance is an `InvoBalanceLabel`. It shows `APIManager.Instance.LastBalance` and updates on every `APIManager.BalanceChanged` event (raised after each balance poll, with the spendable balance). Put one anywhere in your own UI the same way.
 
@@ -536,7 +540,7 @@ In order. Items 1 to 3 come first; nothing after them works without them.
 - [ ] **5. Host your checkout-session endpoint**, if you sell real-money packs. See [Hosted checkout](#hosted-checkout-real-money-purchases).
 - [ ] **6. Receive and verify webhooks.** HMAC-SHA256 over `"{timestamp}.{raw_body}"` in `X-Invo-Signature`, reject anything outside a 5-minute window, dedupe on `X-Invo-Idempotency-Key`. Webhooks are your source of truth for real-money credit.
 - [ ] **7. Handle the non-completion states:** 200 `needs_account_selection`, 202 `pending_guardian_approval`, 202 `pending_confirmation`, 403 `GUARDIAN_REQUIRED`, 409 `PHONE_SHARE_APPROVAL_REQUIRED`.
-- [ ] **8. Treat a 409 on purchase as success.** Check this in your own UI.
+- [ ] **8. Treat a 409 `DUPLICATE_REQUEST` with `original_status` `completed` as bought**, and no other 409. `InvoItemSales` does.
 - [ ] **9. Pass `client_request_id` through your proxy unchanged.**
 - [ ] **10. Test the whole flow in sandbox first**, including failures, on a device with a comma-decimal locale.
 - [ ] **11. Confirm nothing logs** claim codes, device codes, player tokens or raw response bodies.
@@ -718,7 +722,7 @@ Returns real-money `GameItem`s for hosted checkout. Notes:
 
 - It returns **all active items across all games**, not just yours. Filter on `game_id`.
 - `discount_percentage` is a nullable **int** (0 to 100). `metadata` is arbitrary JSON; values are not all strings.
-- The Store's Top up page shows these packs. The Items page's in-game-currency items come from a **local** `InvoSDKItemCatalog` asset (`Resources/InvoSDKItemCatalog`, edited in **Tools > Invo SDK > Item Catalog**), not from this call. The two do not interoperate and no mapper is provided: their prices are in different units, so a naive mapper would misprice silently. `InvoSDKItem.priceUSD` is misnamed; it holds a game-currency amount.
+- The Store's Top up page shows these packs. The Items page's in-game-currency items come from a **local** `InvoSDKItemCatalog` asset (`Resources/InvoSDKItemCatalog`, edited in **Tools > Invo SDK > Item Catalog**), not from this call. Until the project has that asset, the Demo's sample catalog (`InvoDemoItemCatalog`) is used when the Demo is in the project. The two do not interoperate and no mapper is provided: their prices are in different units, so a naive mapper would misprice silently. `InvoSDKItem.priceUSD` is misnamed; it holds a game-currency amount.
 
 ### Item purchase
 
@@ -922,9 +926,9 @@ try
 }
 catch (InvoApiException ex)
 {
-    if (ex.IsDuplicate)         { /* 409: the purchase ALREADY SUCCEEDED. Treat as success. */ }
+    if (ex.ErrorCode == "DUPLICATE_REQUEST") { /* 409: an earlier try went through. Look at original_status */ }
     else if (ex.IsRateLimited)  { /* 429: back off for ex.RetryAfterSeconds */ }
-    else if (ex.IsNetworkError) { /* never reached the server: safe to retry with the SAME id */ }
+    else if (ex.IsNetworkError) { /* no answer, it may have gone through: retry only with the SAME id */ }
     else                        { /* branch on ex.ErrorCode */ }
 
     Debug.LogError(ex);   // log-safe: status, error code, error id, message. No body.
@@ -954,9 +958,11 @@ Codes the SDK raises itself:
 | `SDK_RESPONSE_PARSE_ERROR` | A 2xx body could not be read. |
 | `INVALID_PHONE` | `ChangePlayerPhoneAsync` / `CreatePhoneChangeRequestAsync` got a number that is not valid E.164. |
 
-> ### A 409 on item purchase means the purchase went through
+> ### A 409 `DUPLICATE_REQUEST` on item purchase means an earlier try went through
 >
-> Replaying a `client_request_id` returns 409 **with the original transaction**. That is deduplication working: the money moved on the first attempt. Showing "Purchase failed" here leads to support tickets and chargebacks on a completed sale. Treat `ex.IsDuplicate` on a purchase as success and refresh the balance.
+> Replaying a `client_request_id` returns 409 **with the original transaction**. That is deduplication working: the money moved on the first attempt. Showing "Purchase failed" here leads to support tickets and chargebacks on a completed sale. It is bought when `original_status` in the body is `completed`.
+>
+> Other 409s are not a sale. `IDEMPOTENCY_IN_PROGRESS` means that the first try has not finished and can still fail: give nothing, and try again with the same `client_request_id`. `InvoItemSales` handles all of this.
 
 ---
 
@@ -1282,6 +1288,7 @@ Test Purchase handles `200` with `status: "requires_action"`: 3-D Secure is requ
 | Production build fails with "Production build stopped" | The build guard. Fix each listed item on **Tools > Invo SDK > Settings > Production**. |
 | `SDK_GAME_SERVER_REQUIRED` | Production with no Game Server URL, or sandbox with no key for this storefront and no server. |
 | `401` on every call (sandbox) | Missing or wrong sandbox key for this build's storefront, or a production key against sandbox. Use the **Test** button next to the key. |
+| `401` `KEY_FOR_OTHER_ENVIRONMENT` | The key belongs to the other environment: an `ivsdk_live_` key against the sandbox, or an `ivsdk_test_` key against production. Check Sandbox/Production in **Tools > Invo SDK > Settings**, and your server's key in production. `InvoApiException.IsKeyForOtherEnvironment` is true. |
 | `401` / `404` through your server | Your server is missing that storefront's key, or does not forward `/api/*`. Check its handling of `X-Invo-Storefront`. |
 | `403 "Game is not active"` | `game_status` is not `live` or `testing`. Check the console. |
 | `403 TENANT_NOT_MIGRATED` / `503 sdk_verification_disabled` | SDK verification is not enabled for your game. Ask Invo (sandbox first). |
@@ -1289,7 +1296,7 @@ Test Purchase handles `200` with `status: "requires_action"`: 3-D Secure is requ
 | "INVO holds a different phone for this player" warning | `phone_mismatch`. The token is for INVO's number. Do not push your stored number back. |
 | `400 "Invalid price format"` | A comma decimal from the device locale. Use `InvoFormat.Amount(...)` and `decimal`. |
 | `400 "Phone number must start with country code"` | Missing `+`. Use `InvoPhone.Normalize(...)` and show `DescribeProblem(...)`. |
-| Purchase shows "failed" but the balance dropped | A 409 shown as an error. `ex.IsDuplicate` means it **succeeded**. |
+| Purchase shows "failed" but the balance dropped | A 409 `DUPLICATE_REQUEST` shown as an error. Use `InvoItemSales`. |
 | Flow stalls after initiate with no error | A 202 (`pending_guardian_approval` / `pending_confirmation`) treated as success. Branch on `status`. |
 | QR shows but scanning does nothing | The QR was cropped, tinted or stretched. Keep the `RawImage` square with the white border intact. |
 | Approved on the phone, but the game never finishes | The settle call failed or was not made. An approved poll moves nothing. Read the transaction status. |
@@ -1305,7 +1312,7 @@ SDK logs start with `[InvoSDK]`. **Unity writes `Player.log` to disk in release 
 
 ### Network
 
-`IsNetworkError` (`StatusCode == 0`) means the request never reached the server. It is the one failure that is always safe to retry, **with the same `clientRequestId`**.
+`IsNetworkError` (`StatusCode == 0`) means there was no answer. The request may still have gone through, so retry only **with the same `clientRequestId`**.
 
 ---
 
@@ -1313,77 +1320,89 @@ SDK logs start with `[InvoSDK]`. **Unity writes `Player.log` to disk in release 
 
 ### Purchase with in-game currency
 
+`InvoItemSales` keeps one request ID per sale in a small file, from before the first send until the end of the sale is known. So a lost answer, a closed screen or a closed game never leads to a second charge.
+
 ```csharp
 using UnityEngine;
 using InvoSDK;
 
 public class ShopController : MonoBehaviour
 {
-    private string _clientRequestId;   // one per confirmed intent
+    private InvoPendingSale _shown;   // the open sale on screen, or null for a new sale
 
+    // Call when the item's screen opens. It only asks how an earlier sale ended.
+    public async void OnItemOpened(InvoSDKItem item)
+    {
+        Show(item, await InvoItemSales.CheckAsync(item.itemId, keepUntilSeen: true));
+    }
+
+    // Call only when the player taps Buy, never by yourself.
     public async void OnBuyButtonClicked(InvoSDKItem item)
     {
-        var api = APIManager.Instance;
-        if (api == null) { Debug.LogError("APIManager missing from scene"); return; }
+        Show(item, await InvoItemSales.BuyAsync(item, quantity: 1, shown: _shown, keepUntilSeen: true));
+    }
 
-        // 1. Read the SPENDABLE balance.
-        var balance = await api.GetPlayerBalanceAsync(api.GetPlayerEmail());
-        if (balance.balances == null || balance.balances.Count == 0) return;
-        if (!InvoFormat.TryParseAmount(balance.balances[0].available_balance, out decimal available)) return;
+    private void Show(InvoSDKItem item, InvoSaleOutcome outcome)
+    {
+        // An open sale goes on with ITS quantity and price, so show those.
+        _shown = outcome.Pending;
+        ShowPrice(_shown?.Quantity ?? 1, _shown?.TotalPrice ?? (decimal)item.priceUSD);   // priceUSD holds GAME currency
 
-        // 2. Price in decimal, derived the way the server re-derives it.
-        const int quantity  = 1;
-        decimal unitPrice   = (decimal)item.priceUSD;   // NB: this field holds GAME currency
-        decimal totalPrice  = unitPrice * quantity;
-        if (available < totalPrice) { ShowInsufficientBalance(); return; }
-
-        // 3. Mint the idempotency key ONCE and keep it across retries.
-        _clientRequestId ??= APIManager.NewClientRequestId();
-
-        try
+        switch (outcome.Result)
         {
-            var response = await api.PurchaseItemAsync(
-                clientRequestId: _clientRequestId,
-                playerEmail:     api.GetPlayerEmail(),
-                playerName:      api.GetPlayerName(),
-                itemId:          item.itemId,
-                itemName:        item.itemName,
-                quantity:        quantity,
-                unitPrice:       unitPrice,
-                totalPrice:      totalPrice,
-                itemCategory:    item.category,
-                itemDescription: item.itemDescription);
-
-            // 4. A 2xx is not automatically a completed purchase.
-            if (!response.IsSuccess) { ShowRetry(); return; }
-
-            GrantItem(item.itemId);
-            UpdateBalanceLabel(response.new_balance);
-            _clientRequestId = null;                       // intent complete
-        }
-        catch (InvoApiException ex) when (ex.IsDuplicate)
-        {
-            GrantItem(item.itemId);                        // 409: it ALREADY went through
-            _clientRequestId = null;
-        }
-        catch (InvoApiException ex) when (ex.IsRateLimited)
-        {
-            ShowCooldown(ex.RetryAfterSeconds ?? 60);
-        }
-        catch (InvoApiException ex)
-        {
-            Debug.LogError(ex);                            // keep _clientRequestId: a retry cannot double-charge
-            ShowRetry();
+            case InvoSaleResult.Sold:
+                // Your server hands the item over, on the item.purchased webhook, once per order. Load it from there.
+                LoadMyItems();
+                // The player may be about to tap for exactly this purchase, and that tap would be a second one.
+                HideBuyButton();   // until the item's screen is opened again
+                // Keep this message up until the player presses Done. Only then:
+                SayWithDoneButton("Purchase complete.", onDone: outcome.Seen);
+                break;
+            case InvoSaleResult.Checking:         Say("We're checking your purchase. You won't be charged twice."); break;
+            case InvoSaleResult.NotEnoughBalance: Say("Not enough balance."); break;
+            case InvoSaleResult.NeverSold:        Say("Your earlier purchase did not go through. You were not charged."); break;
+            case InvoSaleResult.Undone:           Say("Your earlier purchase was cancelled or refunded."); break;
+            case InvoSaleResult.NotSaved:         Say("This device could not save the purchase, so it was not sent."); break;
+            case InvoSaleResult.Refused:
+                Debug.LogError(outcome.Error);    // log-safe
+                Say(outcome.Error.IsRateLimited ? "Too many tries. Please wait." : "That did not work.");
+                break;
         }
     }
 
-    private void GrantItem(string itemId) { }
-    private void UpdateBalanceLabel(string newBalance) { }
-    private void ShowInsufficientBalance() { }
-    private void ShowCooldown(int seconds) { }
-    private void ShowRetry() { }
+    private void ShowPrice(int quantity, decimal total) { }
+    private void LoadMyItems() { }
+    private void HideBuyButton() { }
+    private void Say(string message) { }
+    private void SayWithDoneButton(string message, System.Action onDone) { }
 }
 ```
+
+The answer can come when the player has already closed the screen or the game, and would then buy once more. So keep your "bought" message up until the player closes it with its button. With `keepUntilSeen: true`, a `Sold` stays saved on the device until you call `outcome.Seen()`:
+
+- Until then `CheckAsync` says `Sold` again each time the item is opened, also after a restart.
+- `BuyAsync` says `Sold` once for that sale and sends nothing. The call after it buys.
+- Without `keepUntilSeen`, `Sold` is said once and counts as seen.
+
+The Items page does this: "Purchase Complete" stays until the player presses **Done**. In a layout of your own, give the Cancel button a TextMeshPro label, because it becomes Done. Without one, the Purchase button does. Another device does not know the mark, and the SDK does not find it after an email change.
+
+With a [game server](#server-side-proxy), answer these two paths besides `purchase-item`, for the signed-in player only:
+
+| Path | Answer |
+|---|---|
+| `GET /api/item-purchases/order-details?client_request_id=...` | `{"state":"sold"}`, `over`, `not_sold` or `unsure`. Say `not_sold` only when INVO answers 404 "Order not found" at least 15 minutes after your server's last try. A server that passes INVO's own answer on works too, but then a sale that never happened stays open. |
+| `GET /api/open-sales` | `{"sales":[{"client_request_id","item_id","item_quantity","unit_price"}]}`, from your own record. Used when the saved file is damaged. Until it answers, that item cannot be bought on that device. |
+
+If your server refuses a purchase because the item has another open sale, answer 400 with `"error_code":"SALE_OPEN"` and that sale in `"sale"`. The SDK then forgets its own sale and goes on with that one, so:
+
+- Send `SALE_OPEN` only for a `client_request_id` that INVO never sold. If your server has no record of it, ask INVO's order-details first.
+- Save the refusal before you answer, and give the same `SALE_OPEN` for that ID every time, also on the order-details path. That answer can get lost too.
+
+Never answer 409 for reasons of your own.
+
+The saved sale belongs to the player's email, because that is all the SDK knows. After an email change the SDK no longer finds it. Your server should therefore know its players by your own player ID.
+
+**WebGL:** the browser stores files a moment later, so a tab closed right after the tap can lose the file. Your server's record covers that.
 
 ### Send with phone approval
 

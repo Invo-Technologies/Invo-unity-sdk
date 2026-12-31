@@ -17,7 +17,6 @@ namespace InvoSDK.Editor
         private const string AskedKey = "InvoSDK.TextMeshProCheck.Asked";
 
         private static ListRequest listRequest;
-        private static AddRequest addRequest;
 
         static InvoTextMeshProCheck()
         {
@@ -53,24 +52,11 @@ namespace InvoSDK.Editor
                 return;
             }
 
+            // The SDK never changes the project's packages itself: it opens the Package Manager on
+            // TextMeshPro and the developer installs it from there.
             if (EditorUtility.DisplayDialog("Invo SDK: TextMeshPro missing",
-                    message + "\n\nAdd it now?", "Add TextMeshPro", "Not now"))
-            {
-                addRequest = Client.Add(TmpPackage);
-                EditorApplication.update += WaitForAdd;
-            }
-        }
-
-        private static void WaitForAdd()
-        {
-            if (!addRequest.IsCompleted)
-                return;
-            EditorApplication.update -= WaitForAdd;
-            if (addRequest.Status == StatusCode.Success)
-                Debug.Log("[InvoSDK] Added " + addRequest.Result.packageId +
-                          ". Import 'TMP Essential Resources' from Window > TextMeshPro if prompted.");
-            else
-                Debug.LogError("[InvoSDK] Could not add " + TmpPackage + ": " + addRequest.Error?.message);
+                    message + "\n\nOpen the Package Manager to install it?", "Open Package Manager", "Not now"))
+                UnityEditor.PackageManager.UI.Window.Open(TmpPackage);
         }
     }
 }
