@@ -148,7 +148,10 @@ namespace InvoSDK
             if (item == null) throw new ArgumentNullException(nameof(item));
             return OneAtATime(item.itemId, async () =>
             {
+                string player = APIManager.Instance != null ? APIManager.Instance.GetPlayerEmail() : null;
                 InvoPendingSale sale = await FindAsync(item.itemId);
+                // The tap was the earlier player's. Never buy for the one who signed in while the sale was looked up.
+                if (APIManager.Instance != null && !APIManager.Instance.IsActivePlayer(player)) return Done(InvoSaleResult.NothingPending);
                 if (sale != null && sale.Sold)
                 {
                     Remove(sale); // always, so that nobody is locked out of an item

@@ -212,6 +212,29 @@ namespace InvoSDK.UI
             // every open, so N opens meant N initiate-send calls per tap - each
             // with its own client_request_id, which the server cannot dedupe.
             BindListeners();
+            APIManager.ActivePlayerChanged += OnPlayerChanged;
+        }
+
+        /// <summary>False when another player signed in meanwhile: then this answer is not for the one looking.</summary>
+        private bool Here(string player) => this != null && APIManager.Instance != null && APIManager.Instance.IsActivePlayer(player);
+
+        /// <summary>A send, a claim or what was typed belongs to the player who started it.</summary>
+        private void OnPlayerChanged()
+        {
+            ResetPanel();
+            collectable = null;
+            claimCandidates.Clear();
+            SetActiveSafe(claimPanel, false);
+            SetActiveSafe(accountSelectionPanel, false);
+            foreach (TMP_InputField field in new[] { claimCodeInput, claimNameInput, claimEmailInput, claimPhoneInput })
+                if (field != null) field.text = string.Empty;
+            foreach (TMP_Text text in new[] { reviewFromPhone, reviewToPhone, reviewSendAmount, reviewServiceFee, reviewReceiverGets,
+                                              confirmationSubtitle, availableBalanceText, collectPendingText, claimStatusText })
+                SetText(text, string.Empty);
+            RefreshOwnPhone();
+            RefreshRecentRecipients();
+            if (config != null) RefreshGamePicker(null); // the earlier player's balances are in it
+            if (isActiveAndEnabled) _ = RunGuarded(MarkGamesThePlayerPlaysAsync);
         }
 
         private void OnEnable()
@@ -229,6 +252,7 @@ namespace InvoSDK.UI
 
         private void OnDestroy()
         {
+            APIManager.ActivePlayerChanged -= OnPlayerChanged;
             UnbindListeners();
             CancelPolling();
         }
@@ -511,6 +535,7 @@ namespace InvoSDK.UI
 
         private async Task MarkGamesThePlayerPlaysAsync()
         {
+            string player = APIManager.Instance.GetPlayerEmail();
             PlayerDestinationsResponse resp;
             try
             {
@@ -520,7 +545,7 @@ namespace InvoSDK.UI
             {
                 return; // Optional enrichment: the picker still lists every game.
             }
-            if (this == null || resp?.destinations == null)
+            if (!Here(player) || resp?.destinations == null)
                 return;
             var played = new Dictionary<string, PlayerDestination>();
             foreach (PlayerDestination d in resp.destinations)
@@ -828,6 +853,7 @@ namespace InvoSDK.UI
             if (string.IsNullOrEmpty(currentClientRequestId))
                 currentClientRequestId = APIManager.NewClientRequestId();
 
+            string player = APIManager.Instance.GetPlayerEmail();
             sendInFlight = true;
             SetBusy(true);
             ClearStatus();
@@ -843,8 +869,11 @@ namespace InvoSDK.UI
                     receivingGameId: selectedDestination?.gameId,
                     amount: InvoFormat.Amount(enteredAmount));
 
+                // Not approved yet, so nothing is sent: Invo gives the reserved amount back by itself.
+                if (!Here(player)) return;
                 HandleInitiateResponse(resp);
             }
+            catch (Exception) when (!Here(player)) { }
             catch (InvoApiException ex)
             {
                 // The same client_request_id is kept so a retry is idempotent.
@@ -1155,11 +1184,13 @@ namespace InvoSDK.UI
             if (collectPendingButton == null) return;
             SetActiveSafe(collectPendingButton.gameObject, false);
 
+            string player = APIManager.Instance.GetPlayerEmail();
             PendingActionsResponse resp;
             try
             {
                 resp = await APIManager.Instance.GetPendingActionsAsync();
             }
+            catch (InvoApiException) when (!Here(player)) { return; }
             catch (InvoApiException ex)
             {
                 // A player with no account in this game yet has no token: the claim code is the way in.
@@ -1192,6 +1223,7 @@ namespace InvoSDK.UI
             var item = collectable;
             if (item == null || claimInFlight) return;
 
+            string player = APIManager.Instance.GetPlayerEmail();
             claimInFlight = true;
             SetBusy(true);
             SetText(claimStatusText, string.Empty);
@@ -1203,6 +1235,7 @@ namespace InvoSDK.UI
                 {
                     run = await InvoDeviceApproval.RunAsync(item.transfer_id, InvoApprovalFlow.SendReceipt, collectApprovalView, token);
                 }
+                catch (InvoApiException) when (!Here(player)) { return; }
                 catch (InvoApiException ex)
                 {
                     // The failure may have come after the credit committed; read before reporting.
@@ -1215,6 +1248,7 @@ namespace InvoSDK.UI
                     return;
                 }
 
+                if (!Here(player)) return;
                 switch (run.Outcome)
                 {
                     case InvoDeviceApprovalOutcome.Settled:
@@ -1329,6 +1363,7 @@ namespace InvoSDK.UI
                 return;
             }
 
+            string player = APIManager.Instance.GetPlayerEmail();
             claimInFlight = true;
             SetBusy(true);
             if (claimSubmitButton != null) claimSubmitButton.interactable = false;
@@ -1342,8 +1377,9 @@ namespace InvoSDK.UI
                     receiverPhone: phone,
                     receiverPlayerId: receiverPlayerId);
 
-                HandleClaimResponse(resp);
+                if (Here(player)) HandleClaimResponse(resp);
             }
+            catch (Exception) when (!Here(player)) { }
             catch (InvoApiException ex)
             {
                 // Bug 11: the claim code is preserved so a transient failure or a

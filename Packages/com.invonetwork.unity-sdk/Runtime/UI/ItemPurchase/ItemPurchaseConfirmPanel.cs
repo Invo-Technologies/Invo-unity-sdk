@@ -73,6 +73,18 @@ namespace InvoSDK.UI
         private bool isComplete;
         private Coroutine cooldownRoutine;
 
+        private void Awake() => APIManager.ActivePlayerChanged += OnPlayerChanged;
+        private void OnDestroy() => APIManager.ActivePlayerChanged -= OnPlayerChanged;
+
+        /// <summary>The panel was opened by the earlier player: the next one must open the item themselves, so
+        /// that one tap never buys. A purchase on its way goes on, and its buyer sees it at the next opening.</summary>
+        private void OnPlayerChanged()
+        {
+            ResetPurchaseState();
+            currentItem = null;
+            ClosePanel();
+        }
+
         /// <summary>
         /// Initialize confirm panel with item data. Also resets all transient purchase state.
         /// </summary>

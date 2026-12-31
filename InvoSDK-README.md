@@ -66,8 +66,8 @@ On 2021.3 and 2022.3 TextMeshPro is the separate `com.unity.textmeshpro` package
 add it when it is missing.
 
 1. **Window > Package Manager > + > Add package from git URL**:
-   `https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.2`
-   (or import `InvoSDK-3.1.2.unitypackage` from the release).
+   `https://github.com/Invo-Technologies/Invo-unity-sdk.git?path=/Packages/com.invonetwork.unity-sdk#v3.1.3`
+   (or import `InvoSDK-3.1.3.unitypackage` from the release).
 2. **Tools > Invo SDK > Settings** (see [Configuration](#configuration)).
 3. Drag `InvoAPI.prefab` and `InvoSDKWindow.prefab` (package `Runtime/Prefabs`) into your first scene,
    with an EventSystem whose input module matches your project's input handling.

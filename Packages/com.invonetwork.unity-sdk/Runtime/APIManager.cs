@@ -158,7 +158,13 @@ namespace InvoSDK
         // =========================
         // ENVIRONMENT / CONFIG
         // =========================
+#if UNITY_EDITOR
+        /// <summary>The SDK's own tests only: a stand-in on this computer. Not in any build.</summary>
+        internal static string ApiBaseForTests;
+        public string ApiBase => ApiBaseForTests ?? (useProduction ? ProductionApiBase : SandboxApiBase);
+#else
         public string ApiBase => useProduction ? ProductionApiBase : SandboxApiBase;
+#endif
         /// <summary>The sandbox key for this build's storefront; always empty in production.</summary>
         public string ApiKey => config != null ? config.ActiveSandboxKey : string.Empty;
         /// <summary>The Game ID of the active environment (sandbox and production are separate titles).</summary>
@@ -179,6 +185,7 @@ namespace InvoSDK
         /// <summary>
         /// Switches the player the SDK acts for. Drops the previous player's token, so nothing
         /// signed for one identity is ever presented for another. Call it on login and on account switch.
+        /// The balance shows "-" until the new player's own is known, and <see cref="ActivePlayerChanged"/> is raised.
         /// </summary>
         public void SetActivePlayer(string email, string name, string phone = null)
         {
@@ -190,9 +197,22 @@ namespace InvoSDK
             {
                 ClearPlayerToken();
                 warnedAboutMissingEmail = false;
+                SetBalanceLabel("-");
+                ActivePlayerChanged?.Invoke();
                 StartBalancePolling();
             }
         }
+
+        /// <summary>Raised when <see cref="SetActivePlayer"/> switches to another player. Take everything
+        /// about the earlier one off your screens. A first tap of theirs must not count for the next player.</summary>
+        public static event Action ActivePlayerChanged;
+
+        /// <summary>Read the email before a request and ask this after it: another player can sign in meanwhile.</summary>
+        internal bool IsActivePlayer(string email) =>
+            string.Equals(email ?? string.Empty, GetPlayerEmail(), StringComparison.OrdinalIgnoreCase);
+
+        private static InvoApiException PlayerChanged(string message) =>
+            new InvoApiException(message, 0, "SDK_PLAYER_CHANGED", null, null, null);
 
         /// <summary>Forgets the cached player token. The next token-authed call mints a fresh one.</summary>
         public void ClearPlayerToken()
@@ -254,10 +274,12 @@ namespace InvoSDK
             try
             {
                 var response = await GetPlayerBalanceAsync(email);
+                if (!IsActivePlayer(email)) return; // asked again below
                 consecutiveBalanceFailures = 0;
                 nextPollDelay = balancePollInterval;
                 ApplyBalanceToLabel(response);
             }
+            catch (InvoApiException) when (!IsActivePlayer(email)) { }
             catch (InvoApiException ex)
             {
                 consecutiveBalanceFailures = Math.Min(consecutiveBalanceFailures + 1, 8);
@@ -268,6 +290,9 @@ namespace InvoSDK
             finally
             {
                 isBalanceRequestInFlight = false;
+                // Another player signed in meanwhile. Their own poll found this request and gave up.
+                if (this != null && isPollingActive && !IsActivePlayer(email))
+                    StartBalancePolling();
             }
         }
 
@@ -450,9 +475,10 @@ namespace InvoSDK
             string normalized = InvoPhone.Normalize(newPhone);
             if (normalized == null)
                 throw new InvoApiException(InvoPhone.DescribeProblem(newPhone), 400, "INVALID_PHONE", null, null, null);
-            var payload = new Dictionary<string, object> { ["player_email"] = GetPlayerEmail(), ["new_phone"] = normalized };
+            string player = GetPlayerEmail();
+            var payload = new Dictionary<string, object> { ["player_email"] = player, ["new_phone"] = normalized };
             var resp = await SendAsync<PhoneChangeResponse>("POST", "/sdk/players/phone", payload, Auth.GameSecret, null, null);
-            if (resp != null)
+            if (resp != null && IsActivePlayer(player)) // else the next player would get this number and token
                 ApplyConfirmedPhone(normalized, resp.identity_rekeyed ? resp.player_token : null, resp.player_token_expires_at);
             return resp;
         }
@@ -778,8 +804,7 @@ namespace InvoSDK
 
                 // A player switch while the mint was in flight makes this token someone else's.
                 if (generation != playerTokenGeneration)
-                    throw new InvoApiException("The active player changed while a token was being minted.", 0,
-                                               "SDK_PLAYER_CHANGED", null, null, null);
+                    throw PlayerChanged("The active player changed while a token was being minted.");
 
                 playerToken = resp.token;
                 playerTokenExpiresUtc = ParseExpiry(resp.expires_at);
@@ -1007,7 +1032,7 @@ namespace InvoSDK
         private async Task<T> SendWithPlayerTokenAsync<T>(string method, string path, object payload,
                                                           Action<T> onSuccess, Action<InvoApiException> onError)
         {
-            string url = ApiBase + path;
+            string url = ApiBase + path, player = GetPlayerEmail();
             for (int attempt = 0; ; attempt++)
             {
                 string token;
@@ -1025,9 +1050,19 @@ namespace InvoSDK
                 req.SetRequestHeader("Authorization", "Bearer " + token);
                 await InvoWebRequest.SendAsync(req);
 
+                // Never repeated with the next player's token, and a list of the earlier player is not
+                // theirs to see. The answer to a call that moves money still goes to whoever made it.
+                bool refused = req.responseCode == 401 && IsTokenRejection(req);
+                if ((refused || method == "GET") && !IsActivePlayer(player))
+                {
+                    var changed = PlayerChanged("The active player changed before the answer came.");
+                    onError?.Invoke(changed);
+                    throw changed;
+                }
+
                 // A token 401 is rejected before the route runs, so one re-mint and retry is safe
                 // even on the money calls. Never re-prompt the player for it.
-                if (attempt == 0 && req.responseCode == 401 && IsTokenRejection(req))
+                if (attempt == 0 && refused)
                 {
                     if (playerToken == token)
                         ClearPlayerToken();

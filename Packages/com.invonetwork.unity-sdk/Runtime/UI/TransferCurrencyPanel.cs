@@ -142,6 +142,19 @@ namespace InvoSDK.UI
 
             ValidateWiring();
             BindListeners();
+            APIManager.ActivePlayerChanged += OnPlayerChanged;
+        }
+
+        /// <summary>False when another player signed in meanwhile: then this answer is not for the one looking.</summary>
+        private bool Here(string player) => this != null && APIManager.Instance != null && APIManager.Instance.IsActivePlayer(player);
+
+        /// <summary>A transfer and what was typed belong to the player who started it.</summary>
+        private void OnPlayerChanged()
+        {
+            ResetPanel();
+            foreach (TMP_Text text in new[] { reviewAmountText, reviewFeeText, reviewReceiverGetsText, confirmationSubtitleText })
+                SetText(text, string.Empty);
+            RefreshOwnPhone();
         }
 
         // Bound once, here, on purpose: OnEnable used to re-add six onClick listeners every time the
@@ -212,7 +225,11 @@ namespace InvoSDK.UI
             CancelPolling();
         }
 
-        private void OnDestroy() => CancelPolling();
+        private void OnDestroy()
+        {
+            APIManager.ActivePlayerChanged -= OnPlayerChanged;
+            CancelPolling();
+        }
 
         // ---------------- STEP MANAGEMENT ----------------
         private void ShowStep(int step)
@@ -378,6 +395,7 @@ namespace InvoSDK.UI
 
         private async Task MarkGamesThePlayerPlaysAsync()
         {
+            string player = APIManager.Instance.GetPlayerEmail();
             PlayerDestinationsResponse resp;
             try
             {
@@ -387,7 +405,7 @@ namespace InvoSDK.UI
             {
                 return; // Optional enrichment: the picker still lists every game.
             }
-            if (this == null || resp?.destinations == null)
+            if (!Here(player) || resp?.destinations == null)
                 return;
             var played = new Dictionary<string, PlayerDestination>();
             foreach (PlayerDestination d in resp.destinations)
@@ -666,6 +684,7 @@ namespace InvoSDK.UI
                 return;
             }
 
+            string player = api.GetPlayerEmail();
             _isProcessing = true;
             SetInteractable(step2NextButton, false);
 
@@ -689,8 +708,11 @@ namespace InvoSDK.UI
                     selectedToGame.game_id,
                     InvoFormat.Amount(amount));
 
+                // Not approved yet, so nothing is moved: Invo gives the reserved amount back by itself.
+                if (!Here(player)) return;
                 HandleInitiateResponse(data);
             }
+            catch (Exception) when (!Here(player)) { }
             catch (InvoApiException ex)
             {
                 Debug.LogError($"[InvoSDK] Transfer initiation failed: {ex}");

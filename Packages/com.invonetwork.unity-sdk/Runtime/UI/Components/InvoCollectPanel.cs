@@ -38,6 +38,16 @@ namespace InvoSDK.UI
         private void Awake()
         {
             if (itemTemplate != null) itemTemplate.gameObject.SetActive(false);
+            APIManager.ActivePlayerChanged += OnPlayerChanged;
+        }
+
+        private void OnDestroy() => APIManager.ActivePlayerChanged -= OnPlayerChanged;
+
+        private void OnPlayerChanged()
+        {
+            Render(null);
+            SetText(statusText, string.Empty);
+            nextRefresh = 0f;
         }
 
         private void OnEnable()
@@ -68,6 +78,7 @@ namespace InvoSDK.UI
         {
             if (APIManager.Instance == null)
                 return;
+            string player = APIManager.Instance.GetPlayerEmail();
             PendingActionsResponse resp;
             try
             {
@@ -75,7 +86,7 @@ namespace InvoSDK.UI
             }
             catch (InvoApiException ex)
             {
-                if (this == null) return;
+                if (this == null || !APIManager.Instance.IsActivePlayer(player)) return;
                 SetText(statusText, ex.ErrorCode == APIManager.GameServerRequiredCode
                     ? "Collecting needs the game server. Check Tools > Invo SDK > Settings."
                     : "We could not check for currency sent to you. Try again in a moment.");
@@ -121,6 +132,7 @@ namespace InvoSDK.UI
             if (collecting || item == null || item.held)
                 return;
             collecting = true;
+            string player = APIManager.Instance.GetPlayerEmail();
             SetText(statusText, string.Empty);
             ShowList(false);
             try
@@ -133,9 +145,10 @@ namespace InvoSDK.UI
                 }
                 catch (InvoApiException ex)
                 {
-                    SetText(statusText, DescribeError(ex));
+                    if (this != null && APIManager.Instance.IsActivePlayer(player)) SetText(statusText, DescribeError(ex));
                     return;
                 }
+                if (this == null || !APIManager.Instance.IsActivePlayer(player)) return;
                 switch (run.Outcome)
                 {
                     case InvoDeviceApprovalOutcome.Settled:
