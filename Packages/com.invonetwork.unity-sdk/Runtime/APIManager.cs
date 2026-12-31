@@ -114,7 +114,7 @@ namespace InvoSDK
             config = Resources.Load<InvoSDKConfig>("InvoSDKConfig");
             if (config == null)
             {
-                Debug.LogError("[InvoSDK] Config not found! Please run Setup Wizard.");
+                Debug.LogError("[InvoSDK] Config not found. Open Tools > Invo SDK > Setup Wizard to create it.");
                 return;
             }
 
@@ -1148,6 +1148,10 @@ namespace InvoSDK
 
             if (!retryAfter.HasValue)
                 retryAfter = ParseSeconds(req.GetResponseHeader("Retry-After"));
+
+            // The server's text for this one is generic; say which setting to check.
+            if (errorCode == InvoApiException.KeyForOtherEnvironmentCode)
+                message = InvoApiException.KeyForOtherEnvironmentMessage;
 
             if (string.IsNullOrEmpty(message))
             {
