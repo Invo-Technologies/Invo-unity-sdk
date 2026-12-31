@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using InvoSDK.UI;
+using InvoSDK.UI.Core;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using TMPro;
@@ -35,6 +36,7 @@ namespace InvoSDK.Tests
             public Func<string, (int, string)> Next;     // instead of an answer, without a charge
             public bool ChargeThenLose;                  // charges, then hangs up
             public (int, string)? OrderAnswer;           // instead of the state
+            public readonly Dictionary<string, string> States = new Dictionary<string, string>(); // ID -> state to say
             public (int, string) OpenSales = (404, "{}");
             public ManualResetEventSlim Hold;            // the answer waits for this
             private readonly HttpListener listener = new HttpListener();
@@ -76,6 +78,7 @@ namespace InvoSDK.Tests
                 if (path.EndsWith("/order-details"))
                 {
                     if (OrderAnswer != null) return OrderAnswer;
+                    if (States.TryGetValue(request.QueryString["client_request_id"], out string say)) return (200, "{\"state\":\"" + say + "\"}");
                     string known = Orders.TryGetValue(request.QueryString["client_request_id"], out string status) ? status : null;
                     return (200, "{\"state\":\"" + (known == "completed" ? "sold" : known == null || known == "processing" ? "unsure" : "over") + "\"}");
                 }
@@ -126,6 +129,13 @@ namespace InvoSDK.Tests
 
         private static string[] SaleFiles => Directory.GetFiles(Application.persistentDataPath, "invo-sale-*");
 
+        /// <summary>A sale is saved as sold, and not seen yet.</summary>
+        private static bool Marked()
+        {
+            try { return SaleFiles.Any(f => (bool?)JObject.Parse(File.ReadAllText(f))["sold"] == true); }
+            catch (Exception) { return false; } // just being written
+        }
+
         /// <summary>What a new start of the game forgets.</summary>
         private static void Restart() =>
             typeof(InvoItemSales).GetMethod("ResetSession", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
@@ -158,8 +168,17 @@ namespace InvoSDK.Tests
         private sealed class Screen
         {
             public ItemPurchaseConfirmPanel Panel;
-            public Button Confirm;
+            public Button Confirm, Cancel;
             public TMP_Text Label, Price, Warning;
+            public string CancelText => Cancel.GetComponentInChildren<TMP_Text>(true).text;
+
+            public void Done()
+            {
+                Assert.AreEqual("Done", CancelText);
+                Cancel.onClick.Invoke();
+                Assert.IsFalse(Panel.gameObject.activeSelf);
+                Assert.AreEqual(0, SaleFiles.Length);
+            }
         }
 
         private Screen NewScreen()
@@ -177,6 +196,10 @@ namespace InvoSDK.Tests
                 return part;
             }
             screen.Confirm = Part<Button>("confirmButton");
+            screen.Cancel = Part<Button>("cancelButton");
+            var cancelText = new GameObject("Text", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            cancelText.transform.SetParent(screen.Cancel.transform, false);
+            cancelText.text = "Cancel";
             screen.Label = Part<TextMeshProUGUI>("confirmButtonText");
             screen.Price = Part<TextMeshProUGUI>("priceText");
             screen.Warning = Part<TextMeshProUGUI>("warningText");
@@ -215,7 +238,7 @@ namespace InvoSDK.Tests
             Assert.AreEqual(1, Charges);
 
             // The next purchase on the same screen is a new one.
-            screen.Panel.gameObject.SetActive(false);
+            screen.Done();
             yield return Open(screen, Potion);
             yield return Tap(screen);
             Assert.AreEqual("Purchase Complete", screen.Label.text);
@@ -239,8 +262,9 @@ namespace InvoSDK.Tests
             Assert.AreEqual(1, invo.Sent.Count);
             Assert.AreEqual(1, Charges);
 
-            screen.Panel.gameObject.SetActive(false);
+            screen.Done();
             yield return Open(screen, Potion);
+            Assert.AreEqual("Cancel", screen.CancelText);
             Assert.IsTrue(screen.Confirm.interactable);
             yield return Tap(screen);
             Assert.AreEqual(2, Charges, "opened again: a new purchase");
@@ -272,7 +296,7 @@ namespace InvoSDK.Tests
                     yield return null;
                     invo.Hold = null;
                     hold.Set();
-                    yield return Wait(() => SaleFiles.Length == 0);
+                    yield return Wait(Marked);
                     yield return null;
                     yield return null;
                 }
@@ -282,10 +306,155 @@ namespace InvoSDK.Tests
                 yield return Tap(screen);
                 Assert.AreEqual(before + 1, Charges, when);
                 yield return Open(screen, Potion);
+                Assert.AreEqual("Purchase Complete", screen.Label.text, "Done was not pressed");
+                screen.Done();
+                yield return Open(screen, Potion);
                 Assert.AreEqual("Purchase", screen.Label.text, when);
                 Assert.IsTrue(screen.Confirm.interactable);
             }
         }
+
+#if UNITY_EDITOR
+        // ---- The whole ready-made wallet, from its prefab ----
+
+        private static GameObject NewWallet(UnityEngine.SceneManagement.Scene? scene = null)
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Packages/com.invonetwork.unity-sdk/Runtime/Prefabs/InvoSDKWindow.prefab");
+            GameObject wallet = UnityEngine.Object.Instantiate(prefab);
+            if (scene.HasValue) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(wallet, scene.Value);
+            return wallet;
+        }
+
+        private static ItemPurchasePanel OpenItems(GameObject wallet)
+        {
+            wallet.GetComponentInChildren<InvoSDKWindowController>(true).Open("Store");
+            var items = wallet.GetComponentInChildren<ItemPurchasePanel>(true);
+            items.GetComponentsInParent<InvoSDKWindowManager>(true).First(m => m.panels.Any(p => p.panelId == "Items")).ShowPanel("Items");
+            Assert.IsTrue(items.isActiveAndEnabled, "the Items page is open");
+            return items;
+        }
+
+        /// <summary>What a tap on the item's card does.</summary>
+        private static Screen OpenItem(GameObject wallet)
+        {
+            ItemPurchasePanel items = OpenItems(wallet);
+            typeof(ItemPurchasePanel).GetMethod("OnPurchaseClicked", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(items, new object[] { Potion });
+            var panel = wallet.GetComponentInChildren<ItemPurchaseConfirmPanel>(true);
+            Assert.IsTrue(panel.isActiveAndEnabled, "the item is open");
+            T Part<T>(string field) => (T)typeof(ItemPurchaseConfirmPanel).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(panel);
+            return new Screen { Panel = panel, Confirm = Part<Button>("confirmButton"), Cancel = Part<Button>("cancelButton"), Label = Part<TMP_Text>("confirmButtonText"), Warning = Part<TMP_Text>("warningText"), Price = Part<TMP_Text>("priceText") };
+        }
+
+        private static IEnumerator Settled(Screen screen) =>
+            Wait(() => screen.Confirm.interactable || screen.Label.text == "Purchase Complete");
+
+        [UnityTest]
+        public IEnumerator Wallet_SoldWhileNotInView_IsToldWhenTheItemIsOpenedAgain(
+            [Values("wallet closed", "wallet object off", "canvas off", "faded out", "other tab", "other page", "scene changed", "wallet destroyed",
+                "game closed", "cancelled", "closed just after sold")] string how,
+            [Values(false, true)] bool answerLost)
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            UnityEngine.SceneManagement.Scene scene = UnityEngine.SceneManagement.SceneManager.CreateScene("wallet " + Guid.NewGuid());
+            GameObject wallet = NewWallet(how == "scene changed" ? scene : (UnityEngine.SceneManagement.Scene?)null);
+            made.Add(wallet);
+            yield return null; // Start opens or closes the wallet
+            Screen screen = OpenItem(wallet);
+            yield return Settled(screen);
+            var controller = wallet.GetComponentInChildren<InvoSDKWindowController>(true);
+            Canvas canvas = screen.Panel.GetComponentInParent<Canvas>().rootCanvas;
+
+            using (var hold = new ManualResetEventSlim())
+            {
+                if (answerLost)
+                {
+                    // The first answer is lost; the question at the next opening is what runs now.
+                    invo.ChargeThenLose = true;
+                    yield return Tap(screen);
+                    invo.Hold = hold;
+                    screen = OpenItem(wallet);
+                }
+                else
+                {
+                    invo.Hold = hold;
+                    screen.Confirm.onClick.Invoke();
+                    Assert.AreEqual("Processing...", screen.Label.text);
+                }
+                yield return Wait(() => Charges == 1);
+                yield return null;
+
+                IEnumerator Hide()
+                {
+                    switch (how)
+                    {
+                        case "wallet closed": case "closed just after sold": controller.Close(); break;
+                        case "wallet object off": wallet.SetActive(false); break;
+                        case "canvas off": canvas.enabled = false; break;
+                        case "faded out": if (!canvas.TryGetComponent(out CanvasGroup fade)) fade = canvas.gameObject.AddComponent<CanvasGroup>(); fade.alpha = 0f; break;
+                        case "other tab": wallet.GetComponentInChildren<InvoTabBar>(true).tabs.First(t => t.panelId == "Sender").button.onClick.Invoke(); break;
+                        case "other page": wallet.GetComponentsInChildren<InvoSDKWindowManager>(true).First(m => m.panels.Any(p => p.panelId == "TopUp")).ShowPanel("TopUp"); break;
+                        case "scene changed": yield return UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(scene); break;
+                        case "wallet destroyed": case "game closed": UnityEngine.Object.Destroy(wallet); break;
+                        case "cancelled": Assert.AreEqual("Cancel", screen.CancelText); screen.Cancel.onClick.Invoke(); break;
+                    }
+                    yield return null;
+                }
+
+                if (how != "closed just after sold") yield return Hide();
+                invo.Hold = null;
+                hold.Set();
+                yield return Wait(Marked);
+                if (how == "game closed") Restart();
+                if (how == "closed just after sold")
+                {
+                    yield return Wait(() => screen.Label.text == "Purchase Complete");
+                    yield return Hide();
+                }
+                yield return new WaitForSecondsRealtime(2f);
+            }
+
+            if (wallet == null) made.Add(wallet = NewWallet());
+            yield return null;
+            wallet.SetActive(true);
+            if (canvas != null)
+            {
+                canvas.enabled = true;
+                if (canvas.TryGetComponent(out CanvasGroup group)) group.alpha = 1f;
+            }
+            screen = OpenItem(wallet);
+            yield return Settled(screen);
+            Assert.AreEqual("Purchase Complete", screen.Label.text);
+            Assert.IsFalse(screen.Confirm.interactable);
+            StringAssert.Contains("earlier purchase went through", screen.Warning.text);
+            screen.Confirm.onClick.Invoke();
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.AreEqual(1, Charges);
+
+            // Until Done it is said again, also when the server cannot be reached. After Done: a new purchase.
+            wallet.GetComponentInChildren<InvoSDKWindowController>(true).Close();
+            invo.OrderAnswer = (503, "{}");
+            screen = OpenItem(wallet);
+            yield return Settled(screen);
+            Assert.AreEqual("Purchase Complete", screen.Label.text);
+            invo.OrderAnswer = null;
+            screen.Done();
+            screen = OpenItem(wallet);
+            yield return Settled(screen);
+            Assert.AreEqual("Purchase", screen.Label.text);
+            yield return Tap(screen);
+            Assert.AreEqual(2, Charges);
+
+            // It never closes by itself. After Done the next opening is a normal one.
+            yield return new WaitForSecondsRealtime(2f);
+            Assert.IsTrue(screen.Panel.isActiveAndEnabled);
+            Assert.AreEqual("Purchase Complete", screen.Label.text);
+            screen.Done();
+            screen = OpenItem(wallet);
+            yield return Settled(screen);
+            Assert.AreEqual("Purchase", screen.Label.text);
+            Assert.IsTrue(screen.Confirm.interactable);
+        }
+#endif
 
         [UnityTest]
         public IEnumerator Panel_LostAnswer_GameStartedAgain_PriceChanged_ShowsAndSendsTheSavedSale()
@@ -320,7 +489,7 @@ namespace InvoSDK.Tests
             screen.Panel.gameObject.SetActive(false);
             yield return Open(screen, Potion);
             StringAssert.Contains("won't be charged twice", screen.Warning.text);
-            yield return Wait(() => SaleFiles.Length == 0);
+            yield return Wait(Marked);
             yield return Tap(screen);
             Assert.AreEqual("Purchase Complete", screen.Label.text);
             Assert.AreEqual(1, invo.Sent.Count);
@@ -346,6 +515,191 @@ namespace InvoSDK.Tests
                 StringAssert.Contains(warning, screen.Warning.text);
             }
             Assert.AreEqual(0, Charges);
+        }
+
+        [UnityTest]
+        public IEnumerator Panel_AnotherItemOpenedBeforeTheAnswer_EachAnswerStaysWithItsSale(
+            [Values("sold", "not_sold", "over")] string state, [Values(false, true)] bool secondIsOpenToo)
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            invo.ChargeThenLose = true;
+            yield return Buy(Potion, InvoSaleResult.Checking);
+            invo.States[last.Pending.ClientRequestId] = state;
+            string second = null;
+            if (secondIsOpenToo)
+            {
+                invo.ChargeThenLose = true;
+                yield return Buy(Sword, InvoSaleResult.Checking);
+                second = last.Pending.ClientRequestId;
+                invo.States[second] = "unsure";
+            }
+            Screen screen = NewScreen();
+            using (invo.Hold = new ManualResetEventSlim())
+            {
+                screen.Panel.Setup(Potion); // slow
+                screen.Panel.gameObject.SetActive(true);
+                yield return null;
+                screen.Panel.Setup(Sword);
+                yield return null;
+                if (!secondIsOpenToo) Assert.IsTrue(screen.Confirm.interactable, "nothing to wait for");
+                invo.Hold.Set();
+                yield return Wait(() => InvoItemSales.Pending("potion") == null && screen.Confirm.interactable);
+                yield return new WaitForSecondsRealtime(0.3f);
+            }
+            invo.Hold = null;
+            Assert.AreEqual("Purchase", screen.Label.text);
+            Assert.AreEqual("Cancel", screen.CancelText);
+            StringAssert.StartsWith("50", screen.Price.text);
+            StringAssert.DoesNotContain("earlier purchase", screen.Warning.text);
+            Assert.AreEqual(second, InvoItemSales.Pending("sword")?.ClientRequestId);
+            Assert.AreEqual(state == "sold", Marked());
+
+            int before = Charges;
+            yield return Tap(screen);
+            Assert.AreEqual("Purchase Complete", screen.Label.text);
+            Assert.AreEqual("sword", (string)invo.Sent.Last()["item_id"]);
+            if (secondIsOpenToo) Assert.AreEqual(second, (string)invo.Sent.Last()["client_request_id"]);
+            Assert.AreEqual(before + (secondIsOpenToo ? 0 : 1), Charges);
+            screen.Cancel.onClick.Invoke(); // Done, for the sword only
+            Assert.AreEqual(state == "sold" ? 1 : 0, SaleFiles.Length);
+        }
+
+        [UnityTest]
+        public IEnumerator Panel_WithoutATextOnCancel_TheBuyButtonBecomesDone()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            foreach (bool withCancel in new[] { true, false })
+            {
+                int before = Charges;
+                Screen screen = NewScreen();
+                UnityEngine.Object.DestroyImmediate(screen.Cancel.transform.GetChild(0).gameObject);
+                if (!withCancel) UnityEngine.Object.DestroyImmediate(screen.Cancel.gameObject);
+                yield return Open(screen, Potion);
+                yield return Tap(screen);
+                Assert.AreEqual("Done", screen.Label.text);
+                StringAssert.Contains("Purchase Complete", screen.Warning.text);
+                if (withCancel) Assert.IsFalse(screen.Cancel.gameObject.activeSelf, "one button");
+                Assert.AreEqual(1, SaleFiles.Length);
+                screen.Confirm.onClick.Invoke();
+                Assert.IsFalse(screen.Panel.gameObject.activeSelf);
+                Assert.AreEqual(0, SaleFiles.Length);
+                Assert.AreEqual(before + 1, Charges);
+                yield return Open(screen, Potion);
+                Assert.AreEqual("Purchase", screen.Label.text);
+                if (withCancel) Assert.IsTrue(screen.Cancel.gameObject.activeSelf);
+            }
+        }
+
+        // ---- Sold, but not seen ----
+
+        private static IEnumerator BuyKept(InvoSaleResult expected) =>
+            Run(InvoItemSales.BuyAsync(Potion, 1, InvoItemSales.Pending("potion"), keepUntilSeen: true), expected);
+
+        private static IEnumerator CheckKept(InvoSaleResult expected) =>
+            Run(InvoItemSales.CheckAsync("potion", keepUntilSeen: true), expected);
+
+        [UnityTest]
+        public IEnumerator NobodyListens_TwoBuysAreTwoSales()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            for (int i = 1; i <= 2; i++)
+            {
+                Task<InvoSaleOutcome> task = InvoItemSales.BuyAsync(Potion);
+                yield return Wait(() => task.IsCompleted);
+                Assert.AreEqual(0, SaleFiles.Length);
+                Assert.AreEqual(i, Charges);
+            }
+            Assert.AreEqual(2, invo.Sent.Select(s => (string)s["client_request_id"]).Distinct().Count());
+        }
+
+        [UnityTest]
+        public IEnumerator Unseen_IsSaidUntilSeen()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            yield return BuyKept(InvoSaleResult.Sold);
+            Assert.IsTrue(Marked());
+            Assert.IsNull(InvoItemSales.Pending("potion"), "not an open sale");
+            // No answer of the server but "over" changes it.
+            foreach ((int, string)? answer in new (int, string)?[] { null, (503, "{}"), (404, "{\"message\":\"Order not found\"}"),
+                (200, "{\"state\":\"not_sold\"}"), (200, "{\"state\":\"unsure\"}"), (400, OtherSale) })
+            {
+                Restart();
+                invo.OrderAnswer = answer;
+                yield return CheckKept(InvoSaleResult.Sold);
+                Assert.IsTrue(Marked(), answer?.ToString());
+            }
+            Assert.AreEqual(1, invo.Sent.Count);
+            last.Seen();
+            Assert.AreEqual(0, SaleFiles.Length);
+            yield return CheckKept(InvoSaleResult.NothingPending);
+
+            // Without keepUntilSeen, saying it once is enough.
+            invo.OrderAnswer = null;
+            yield return BuyKept(InvoSaleResult.Sold);
+            yield return Check(Potion, InvoSaleResult.Sold);
+            yield return Check(Potion, InvoSaleResult.NothingPending);
+            Assert.AreEqual(2, Charges);
+        }
+
+        [UnityTest]
+        public IEnumerator Unseen_BuySaysSoldOnce_AndSendsNothing()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            foreach (bool keep in new[] { false, true })
+            {
+                int before = Charges;
+                yield return BuyKept(InvoSaleResult.Sold);
+                Restart();
+                yield return Run(InvoItemSales.BuyAsync(Potion, 1, null, keep), InvoSaleResult.Sold);
+                Assert.AreEqual(before + 1, invo.Sent.Count);
+                Assert.AreEqual(0, SaleFiles.Length);
+                yield return Run(InvoItemSales.BuyAsync(Potion), InvoSaleResult.Sold);
+                Assert.AreEqual(before + 2, Charges);
+                invo.Sent.RemoveRange(0, invo.Sent.Count - Charges);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Unseen_RefundedSince_IsOver()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            foreach (bool passedOn in new[] { false, true })
+            {
+                yield return BuyKept(InvoSaleResult.Sold);
+                invo.Orders[(string)invo.Sent.Last()["client_request_id"]] = "refunded";
+                if (passedOn) invo.OrderAnswer = (200, "{\"order\":{\"status\":\"refunded\"}}");
+                yield return CheckKept(InvoSaleResult.Undone);
+                Assert.AreEqual(0, SaleFiles.Length);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Unseen_BelongsToOnePlayerAndItem_AndSeenToOneSale()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            yield return BuyKept(InvoSaleResult.Sold);
+            InvoSaleOutcome first = last;
+            yield return Buy(Sword, InvoSaleResult.Sold);
+            APIManager.Instance.SetActivePlayer("somebody@example.com", "Player");
+            yield return CheckKept(InvoSaleResult.NothingPending);
+            yield return Buy(Potion, InvoSaleResult.Sold);
+            Assert.AreEqual(3, Charges);
+            APIManager.Instance.SetActivePlayer(Email, "Player");
+            yield return CheckKept(InvoSaleResult.Sold);
+            last.Seen();
+
+            // An old Done does not touch a newer sale.
+            invo.ChargeThenLose = true;
+            yield return BuyKept(InvoSaleResult.Checking);
+            first.Seen();
+            Assert.AreEqual(1, SaleFiles.Length);
+            // A file without the new field is an open sale, as before.
+            JObject saved = JObject.Parse(File.ReadAllText(SaleFiles.Single()));
+            saved.Remove("sold");
+            File.WriteAllText(SaleFiles.Single(), saved.ToString());
+            Assert.IsNotNull(InvoItemSales.Pending("potion"));
+            yield return BuyKept(InvoSaleResult.Sold);
+            Assert.AreEqual(4, Charges);
         }
 
         // ---- The rules ----
@@ -609,6 +963,33 @@ namespace InvoSDK.Tests
 #if UNITY_EDITOR_OSX || UNITY_EDITOR_LINUX
         private static void Mode(string mode) =>
             System.Diagnostics.Process.Start("/bin/chmod", $"{mode} \"{Application.persistentDataPath}\"").WaitForExit();
+
+        [UnityTest]
+        public IEnumerator Unseen_MarkCannotBeSaved_AskingSaysSoldAgain()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            Task<InvoSaleOutcome> task;
+            using (invo.Hold = new ManualResetEventSlim())
+            {
+                task = InvoItemSales.BuyAsync(Potion, keepUntilSeen: true);
+                yield return Wait(() => Charges == 1);
+                Mode("555");
+                try
+                {
+                    invo.Hold.Set();
+                    yield return Wait(() => task.IsCompleted);
+                }
+                finally { Mode("755"); }
+            }
+            invo.Hold = null;
+            Assert.AreEqual(InvoSaleResult.Sold, task.Result.Result);
+            Assert.IsFalse(Marked());
+            Assert.IsNotNull(InvoItemSales.Pending("potion"), "still open");
+            Restart();
+            yield return CheckKept(InvoSaleResult.Sold);
+            Assert.IsTrue(Marked());
+            Assert.AreEqual(1, invo.Sent.Count);
+        }
 
         [UnityTest]
         public IEnumerator FileThatCannotBeWritten_NothingIsSent()

@@ -1328,13 +1328,13 @@ public class ShopController : MonoBehaviour
     // Call when the item's screen opens. It only asks how an earlier sale ended.
     public async void OnItemOpened(InvoSDKItem item)
     {
-        Show(item, await InvoItemSales.CheckAsync(item.itemId));
+        Show(item, await InvoItemSales.CheckAsync(item.itemId, keepUntilSeen: true));
     }
 
     // Call only when the player taps Buy, never by yourself.
     public async void OnBuyButtonClicked(InvoSDKItem item)
     {
-        Show(item, await InvoItemSales.BuyAsync(item, quantity: 1, shown: _shown));
+        Show(item, await InvoItemSales.BuyAsync(item, quantity: 1, shown: _shown, keepUntilSeen: true));
     }
 
     private void Show(InvoSDKItem item, InvoSaleOutcome outcome)
@@ -1350,6 +1350,8 @@ public class ShopController : MonoBehaviour
                 LoadMyItems();
                 // The player may be about to tap for exactly this purchase, and that tap would be a second one.
                 HideBuyButton();   // until the item's screen is opened again
+                // Keep this message up until the player presses Done. Only then:
+                SayWithDoneButton("Purchase complete.", onDone: outcome.Seen);
                 break;
             case InvoSaleResult.Checking:         Say("We're checking your purchase. You won't be charged twice."); break;
             case InvoSaleResult.NotEnoughBalance: Say("Not enough balance."); break;
@@ -1367,10 +1369,17 @@ public class ShopController : MonoBehaviour
     private void LoadMyItems() { }
     private void HideBuyButton() { }
     private void Say(string message) { }
+    private void SayWithDoneButton(string message, System.Action onDone) { }
 }
 ```
 
-The answer can come when the player has already closed the screen. If it is `Sold`, show that the next time the item is opened, before you offer it again. The Items page does this.
+The answer can come when the player has already closed the screen or the game, and would then buy once more. So keep your "bought" message up until the player closes it with its button. With `keepUntilSeen: true`, a `Sold` stays saved on the device until you call `outcome.Seen()`:
+
+- Until then `CheckAsync` says `Sold` again each time the item is opened, also after a restart.
+- `BuyAsync` says `Sold` once for that sale and sends nothing. The call after it buys.
+- Without `keepUntilSeen`, `Sold` is said once and counts as seen.
+
+The Items page does this: "Purchase Complete" stays until the player presses **Done**. In a layout of your own, give the Cancel button a TextMeshPro label, because it becomes Done. Without one, the Purchase button does. Another device does not know the mark, and the SDK does not find it after an email change.
 
 With a [game server](#server-side-proxy), answer these two paths besides `purchase-item`, for the signed-in player only:
 

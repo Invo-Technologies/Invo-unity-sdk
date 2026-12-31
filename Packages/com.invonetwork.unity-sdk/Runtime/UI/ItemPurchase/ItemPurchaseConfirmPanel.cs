@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -59,24 +58,14 @@ namespace InvoSDK.UI
         // Grows with every Setup. An answer for an earlier Setup must not change what is shown now.
         private int visit;
 
-        // Sales that turned out to be sold while the player could not see it, because the panel was closed or
-        // showed another item. Told at the next Setup: without that, the player would buy once more.
-        private static readonly HashSet<string> SoldUnseen = new HashSet<string>();
+        // "Purchase Complete" stays until the player presses Done, and only Done counts as seen. However else the
+        // panel or the wallet goes away, the next Setup says it again: the player would buy once more.
+        private const string DoneLabel = "Done";
+        private string cancelLabel; // the Cancel button's own text
+        private bool cancelHidden;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetSession() => SoldUnseen.Clear();
-
-        private static string SaleKey(InvoSDKItem item) =>
-            (APIManager.Instance != null ? APIManager.Instance.GetPlayerEmail() : null) + "|" + item.itemId;
-
-        /// <summary>False when the panel shows something else by now, or nothing.</summary>
-        private bool StillShows(int atVisit, string saleKey, InvoSaleOutcome outcome)
-        {
-            bool shows = this != null && atVisit == visit;
-            if (outcome != null && outcome.Result == InvoSaleResult.Sold && (!shows || !isActiveAndEnabled))
-                SoldUnseen.Add(saleKey);
-            return shows;
-        }
+        /// <summary>False when the panel shows something else by now, or is gone.</summary>
+        private bool StillShows(int atVisit) => this != null && atVisit == visit;
 
         private const string CheckingMessage = "We're checking your purchase. You won't be charged twice.";
 
@@ -170,24 +159,20 @@ namespace InvoSDK.UI
         {
             if (APIManager.Instance == null) return;
             int mine = visit;
-            string key = SaleKey(currentItem);
             isPurchasing = true;
             if (confirmButton != null) confirmButton.interactable = false;
 
             InvoSaleOutcome outcome = null;
-            try { outcome = await InvoItemSales.CheckAsync(currentItem.itemId); }
+            try { outcome = await InvoItemSales.CheckAsync(currentItem.itemId, keepUntilSeen: true); }
             catch (Exception ex) { Debug.LogError($"[InvoSDK] Earlier purchase not checked: {ex.Message}"); }
-            if (!StillShows(mine, key, outcome)) return;
+            if (!StillShows(mine)) return;
 
             isPurchasing = false;
-            bool soldBefore = outcome != null && outcome.Result == InvoSaleResult.NothingPending && SoldUnseen.Contains(key);
-            if (soldBefore || (outcome != null && outcome.Result == InvoSaleResult.Sold))
+            if (outcome != null && outcome.Result == InvoSaleResult.Sold)
             {
                 // The player may be about to tap for exactly this purchase, so the button stays off: that
                 // tap would be a second charge. Opening the item again starts a new purchase.
-                ShowComplete("Your earlier purchase went through. To buy another one, open this item again.");
-                // soldBefore can come from inside Setup, just before the panel is switched on.
-                if (soldBefore || isActiveAndEnabled) SoldUnseen.Remove(key);
+                ShowComplete("Your earlier purchase went through. To buy another one, open this item again.", outcome);
                 RefreshBalanceFromServer();
                 return;
             }
@@ -214,7 +199,10 @@ namespace InvoSDK.UI
             isComplete = false;
             shownSale = null;
             visit++;
-            CancelInvoke(nameof(ClosePanel)); // from a purchase just before
+            TMP_Text cancelText = CancelText();
+            if (cancelText != null) cancelText.text = cancelLabel ?? (cancelLabel = cancelText.text);
+            if (cancelHidden) cancelButton.gameObject.SetActive(true);
+            cancelHidden = false;
 
             // Restored here, not only in the error paths: the panel is reused, and the success
             // path leaving the button disabled made the second purchase of a session impossible.
@@ -250,7 +238,6 @@ namespace InvoSDK.UI
             }
 
             int mine = visit;
-            string key = SaleKey(currentItem);
             isPurchasing = true;
             if (confirmButton != null) confirmButton.interactable = false;
             SetText(confirmButtonText, "Processing...");
@@ -259,15 +246,14 @@ namespace InvoSDK.UI
             InvoSaleOutcome outcome = null;
             try
             {
-                outcome = await InvoItemSales.BuyAsync(currentItem, PurchaseQuantity, shownSale);
+                outcome = await InvoItemSales.BuyAsync(currentItem, PurchaseQuantity, shownSale, keepUntilSeen: true);
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[InvoSDK] Purchase exception: {ex.Message}");
             }
-            if (!StillShows(mine, key, outcome)) return;
+            if (!StillShows(mine)) return;
             isPurchasing = false;
-            if (isActiveAndEnabled) SoldUnseen.Remove(key); // the player sees how it ended
 
             // An unexpected failure: the sale is saved, so the next tap goes on with it.
             ShowOutcome(outcome ?? new InvoSaleOutcome
@@ -278,23 +264,46 @@ namespace InvoSDK.UI
         }
 
         /// <summary>Sold: nothing more can be bought here until the next <see cref="Setup"/>.</summary>
-        private void ShowComplete(string message)
+        private void ShowComplete(string message, InvoSaleOutcome sold)
         {
             isComplete = true;
             SetText(confirmButtonText, "Purchase Complete");
             if (confirmButton != null) confirmButton.interactable = false;
             ShowWarning(message);
+
+            // Cancel becomes Done, not Buy: a quick second tap on Buy must not count as seen.
+            Button done = cancelButton;
+            TMP_Text doneText = CancelText();
+            if (doneText == null) // a layout of your own, without a Cancel button that has a text
+            {
+                cancelHidden = cancelButton != null && cancelButton.gameObject.activeSelf;
+                if (cancelHidden) cancelButton.gameObject.SetActive(false);
+                done = confirmButton;
+                doneText = confirmButtonText;
+                ShowWarning(string.IsNullOrEmpty(message) ? "Purchase Complete" : message);
+            }
+            SetText(doneText, DoneLabel);
+            if (done == null) return;
+            done.interactable = true;
+            done.onClick.RemoveAllListeners();
+            done.onClick.AddListener(() =>
+            {
+                sold.Seen();
+                ClosePanel();
+            });
         }
+
+        private TMP_Text CancelText() =>
+            cancelButton != null ? cancelButton.GetComponentInChildren<TMP_Text>(true) : null;
 
         private void ShowOutcome(InvoSaleOutcome outcome)
         {
             if (outcome.Result == InvoSaleResult.Sold)
             {
                 Debug.Log($"[InvoSDK] Purchased: {currentItem.itemName}");
-                ShowComplete(outcome.Response != null ? string.Empty : "This purchase already went through.");
+                ShowComplete(outcome.Response != null ? string.Empty : "This purchase already went through.", outcome);
                 if (outcome.Response != null) ApplyNewBalance(outcome.Response);
                 else RefreshBalanceFromServer();
-                Invoke(nameof(ClosePanel), 1.2f);
                 return;
             }
 
