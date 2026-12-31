@@ -187,7 +187,7 @@ namespace InvoSDK.Tests
         {
             screen.Panel.Setup(item);
             screen.Panel.gameObject.SetActive(true);
-            yield return Wait(() => screen.Confirm.interactable);
+            yield return Wait(() => screen.Confirm.interactable || screen.Label.text == "Purchase Complete");
         }
 
         private static IEnumerator Tap(Screen screen)
@@ -220,6 +220,71 @@ namespace InvoSDK.Tests
             yield return Tap(screen);
             Assert.AreEqual("Purchase Complete", screen.Label.text);
             Assert.AreEqual(2, Charges);
+        }
+
+        [UnityTest]
+        public IEnumerator Panel_EarlierSaleSold_AQuickTapIsNotASecondSale()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            Screen screen = NewScreen();
+            yield return Open(screen, Potion);
+            invo.ChargeThenLose = true;
+            yield return Tap(screen);
+            screen.Panel.gameObject.SetActive(false);
+            yield return Open(screen, Potion); // the check says sold
+            Assert.AreEqual("Purchase Complete", screen.Label.text);
+            Assert.IsFalse(screen.Confirm.interactable);
+            StringAssert.Contains("open this item again", screen.Warning.text);
+            yield return Tap(screen);
+            Assert.AreEqual(1, invo.Sent.Count);
+            Assert.AreEqual(1, Charges);
+
+            screen.Panel.gameObject.SetActive(false);
+            yield return Open(screen, Potion);
+            Assert.IsTrue(screen.Confirm.interactable);
+            yield return Tap(screen);
+            Assert.AreEqual(2, Charges, "opened again: a new purchase");
+        }
+
+        [UnityTest]
+        public IEnumerator Panel_SoldWhileClosed_IsToldAtTheNextOpening()
+        {
+            LogAssert.ignoreFailingMessages = true; // the refusals are logged as errors
+            foreach (string when in new[] { "asking", "sending", "gone" })
+            {
+                int before = Charges;
+                Screen screen = NewScreen();
+                yield return Open(screen, Potion);
+                if (when == "asking")
+                {
+                    invo.ChargeThenLose = true;
+                    yield return Tap(screen);
+                }
+                using (var hold = new ManualResetEventSlim())
+                {
+                    invo.Hold = hold;
+                    if (when == "asking") screen.Panel.Setup(Potion);
+                    else screen.Confirm.onClick.Invoke();
+                    yield return Wait(() => Charges == before + 1);
+                    yield return null;
+                    if (when == "gone") UnityEngine.Object.Destroy(screen.Panel.gameObject);
+                    else screen.Panel.gameObject.SetActive(false);
+                    yield return null;
+                    invo.Hold = null;
+                    hold.Set();
+                    yield return Wait(() => SaleFiles.Length == 0);
+                    yield return null;
+                    yield return null;
+                }
+                if (when == "gone") screen = NewScreen();
+                yield return Open(screen, Potion);
+                Assert.AreEqual("Purchase Complete", screen.Label.text, when);
+                yield return Tap(screen);
+                Assert.AreEqual(before + 1, Charges, when);
+                yield return Open(screen, Potion);
+                Assert.AreEqual("Purchase", screen.Label.text, when);
+                Assert.IsTrue(screen.Confirm.interactable);
+            }
         }
 
         [UnityTest]
