@@ -462,7 +462,7 @@ Body:    { "player_email", "usd_amount", "rail": "platform",
 Constraints: `usd_amount` must be `> 0` and `<= 999.99`; `metadata` under 8 KB; the returned JWT is single-use with a **15-minute TTL**.
 
 - The path is `/api/checkout/sessions`. Some older docs say `/api/checkout-sessions` — that does not exist.
-- The legacy `console.invo.network/stripe-checkout/?game_secret=…` flow is **dead** and has been removed. It redirects, the checkout page reads only `?session=`, and it put your secret in a browser URL.
+- The legacy checkout address on `console.invo.network` with `?game_secret=…` in it is **dead** and has been removed. It redirects, the checkout page reads only `?session=`, and it put your secret in a browser URL.
 - `rail: "platform"` gives cards plus Apple Pay, Google Pay and Link with no app-store commission — but **that is a fee statement, not a policy clearance.** Apple and Google generally require in-app purchase for digital goods; review a WebView checkout with counsel before shipping to either store.
 - **Confirm the credit from the server-to-server webhook**, not the browser. `INVO_CHECKOUT_COMPLETE` is posted to `'*'` with no origin validation, so any page that can frame the checkout could forge it. Treat it as a UX hint only.
 
