@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace InvoSDK.UI
 {
     /// <summary>
-    /// Plaid-style destination picker: search pinned at the top, the games the player already plays
+    /// Destination picker: search pinned at the top, the games the player already plays
     /// as tiles, every other game as a list that filters as they type, unavailable games greyed with a
     /// reason, and a clear no-results state. The send and transfer panels fill it and listen to
     /// <see cref="Picked"/>; it works with any layout that wires these fields.

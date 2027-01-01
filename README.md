@@ -1099,7 +1099,7 @@ Not called by the SDK, but part of a complete integration:
 
 ## Hosted checkout (real-money purchases)
 
-Real-money packs use hosted checkout sessions. Minting a session needs your key, so it happens on **your** server. The old `console.invo.network/stripe-checkout/?game_secret=…` pattern was removed with no fallback: it put the key in a browser URL, and it no longer works.
+Real-money packs use hosted checkout sessions. Minting a session needs your key, so it happens on **your** server. The old checkout address on `console.invo.network` with `?game_secret=…` in it was removed with no fallback: it put the key in a browser URL, and it no longer works.
 
 ```
 Unity ──POST {player_email, usd_amount}──▶ Your server ──POST /api/checkout/sessions──▶ Invo

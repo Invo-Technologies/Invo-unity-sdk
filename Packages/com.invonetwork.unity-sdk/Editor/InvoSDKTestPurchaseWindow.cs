@@ -27,7 +27,7 @@ namespace InvoSDK.Editor
         private MessageType resultType = MessageType.Info;
         private Vector2 resultScroll;
 
-        // Common Stripe test methods for convenience
+        // Common test cards for convenience
         private readonly string[] paymentMethods = new string[]
         {
             "pm_card_visa",
@@ -170,7 +170,7 @@ namespace InvoSDK.Editor
                         return;
                     }
 
-                    // A 200 does not mean the money moved: "requires_action" means Stripe wants
+                    // A 200 does not mean the money moved: "requires_action" means the bank wants
                     // 3D Secure and NOTHING has been charged yet. Reporting that as success is
                     // how a test run ends up believing a purchase completed when it did not.
                     string status = ReadStatus(body);

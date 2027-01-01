@@ -173,7 +173,7 @@ Tested on Unity 2021.3.45f2, 2022.3.62f3 and 6000.0.58f2 (see the pull request's
   - Store: **Top up** (real-money currency packs through INVO hosted checkout) and
     **Items** (spend the balance), with a live balance.
   - Send: the player's own phone (masked, with Change) instead of a field, recent
-    recipients, a Plaid-style game picker with search, review, QR approval and holds.
+    recipients, a game picker with search, review, QR approval and holds.
   - Transfer: the player's own balance between games.
   - Collect: everything waiting for the player, each with Collect; held items greyed.
   - Phone settings: change the player's number; secured accounts confirm through INVO's
@@ -211,8 +211,8 @@ Tested on Unity 2021.3.45f2, 2022.3.62f3 and 6000.0.58f2 (see the pull request's
 
 ### Removed
 
-- The unused NuGet restore folders under `Packages/` (Stripe.net, Newtonsoft.Json, System.*
-  shims, about 73 MB) and `packages.config`.
+- The unused NuGet restore folders under `Packages/` (third-party .NET packages that the
+  SDK never used, about 73 MB) and `packages.config`.
 - Third-party game art left in the 3.0 art folder (game icons, key art, a character
   render and mock-up slides that embedded them). The Demo catalog items have plain
   placeholder icons.
@@ -373,7 +373,7 @@ Method names and signatures changed. Existing integrations need updating.
   SMS that is suppressed in that mode.
 - Balance polling could overlap requests and had no backoff.
 - `GameItem.metadata` was typed to reject the API's actual payload.
-- Android builds failed to compile against an undefined `StripeAndroidBridge`.
+- Android builds failed to compile against an undefined Android payment class.
 
 ### Added
 
@@ -397,7 +397,7 @@ Method names and signatures changed. Existing integrations need updating.
 - The sandbox login and CSRF handshake. Every endpoint authenticates on a single
   `X-Game-Secret-Key` header; the bearer and CSRF headers were never read.
 - `SendWithRetryAsync`, which matched status codes against response body text.
-- `StripePaymentManager` and `StripeWebViewHandler` placeholder stubs.
+- Two placeholder stubs for card payments inside the game. They did nothing.
 
 ### Security
 
